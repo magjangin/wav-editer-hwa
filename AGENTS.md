@@ -28,4 +28,4 @@ Windows PowerToys `PowerRename`의 Avalonia UI(C# / .NET 10 / MVVM) 클린룸 �
 |---|---|---|
 | C# 앱 코드(`Models/`, `Services/`, `ViewModels/`, `Views/`) 수정·리팩토링·성능 튜닝 | `docs/architecture-and-rationale.md` | 컴포넌트 맵, 리네임/충돌/탐색 규칙, BMS 동기화·백업·Undo 상세, GUI/MVVM 성능 최적화 근거 |
 | `Mcp/` 수정, MCP 도구 호출·디버깅, `Publish/` 재배포 | `docs/mcp-server.md` | stdio JSON-RPC 2.0 서버, 도구 4종, 동시성(`_toolLock`)·파싱 규칙, Antigravity/Claude Code 등록 및 잠금 우회 |
-| `scripts/` 실행·수정, Muse Dash 차트 `dt`/WAV 작업, 과거 회귀 원인 확인 | `docs/scripts-and-history.md` | 활성 스크립트 4종, `scripts/history/` 11개(재실행 금지) 및 확정 `dt` 수치 근거, 과거 Dead Ends·감사 기록 전체 |
+| `scripts/` 실행·수정, Muse Dash 차트 `dt`/WAV 작업, 과거 회귀 원인 확인 | `docs/scripts-and-history.md` | 활성 스크립트 4종 및 확정 `dt` 수치 근거, 과거 Dead Ends·감사 기록 전체 |

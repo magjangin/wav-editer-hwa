@@ -70,5 +70,3 @@ dotnet publish -c Release -o Publish
 # 먼저 -WhatIf 로 대상 파일/BMS 행 수 확인 후 실행
 .\scripts\Rename-DtSuffix.ps1 -Root "H:\muse dash hwa\hwa\Star Trace" -FolderPattern '스피드3 wav폴더$' -From 1.16 -To 1.18 -WhatIf
 ```
-
-이미 실행한 일회성 스크립트는 `scripts/history/`에 기록용으로 보관되어 있습니다.
