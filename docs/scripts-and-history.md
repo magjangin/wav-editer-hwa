@@ -1,7 +1,7 @@
 # 부가 스크립트, 히스토리 및 Dead Ends
 
 ## 1. 활성 PowerShell 스크립트 (`scripts/`)
-- **공통 규칙:** `scripts/` 및 `scripts/history/`의 모든 `.ps1` 파일(총 15개)은 Windows PowerShell 5.1 호환을 위해 **UTF-8 BOM**으로 저장. 변수 뒤에 한글을 붙일 때는 `"$($renamed)개"` 형태로 격리(`"$renamed개"`는 한글까지 변수명으로 파싱됨).
+- **공통 규칙:** `scripts/`의 모든 `.ps1` 파일(4개)은 Windows PowerShell 5.1 호환을 위해 **UTF-8 BOM**으로 저장. 변수 뒤에 한글을 붙일 때는 `"$($renamed)개"` 형태로 격리(`"$renamed개"`는 한글까지 변수명으로 파싱됨).
 
 | 스크립트 | 용도 및 주요 옵션 |
 |---|---|
@@ -10,8 +10,8 @@
 | `scripts/Remove-SpeedDuplicateWavs.ps1` | `-Root`(곡 폴더 또는 상위 폴더, 하위 `*.bms` 전부), `-WhatIf` 지원. 파일명이 같은 속도 없는 키음(`xx=01`, `0004xx`) `#WAV` 중 처음 등록된 키만 남기고 채보 데이터 줄(02·03·08·09 채널 제외)의 키를 치환. BOM·줄바꿈 보존, `<bms>.speed_dedupe.bak` 백업, WAV 파일 미수정. |
 | `scripts/convert_star_trace_speeds.ps1` | `-Root`, `-BmsName`, `-WhatIf` 지원. 씬 폴더를 속도 1~3으로 분할·복제하며 실기 검증 확정 `dt` 규격(`1.48/1.28/1.18`, `1.47/1.26/1.10`, `0.8/0.76/0.6`)과 BMS BOM 보존 적용. |
 
-## 2. 일회성 히스토리 스크립트 (`scripts/history/` — 11개, 재실행 금지)
-이미 실행 완료된 일회성 기록으로, **실기 검증 수치의 근거 보존용**이다.
+## 2. 실기 검증 확정 `dt` 규격 및 과거 작업 기록
+과거 일회성 `scripts/history/*.ps1` 스크립트 11개는 실행 완료 및 범용화(`Rename-DtSuffix.ps1`) 이후 정리·제거되었으며, 확정 수치 근거는 아래에 보존한다.
 
 ### 실기 검증 확정 `dt` 규격 요약
 | 노트 유형 | 스피드 1 | 스피드 2 | 스피드 3 | 비고 |
