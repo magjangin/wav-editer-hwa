@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
@@ -42,42 +43,60 @@ public partial class MainWindow : Window
 
     private async void OnAddFilesClicked(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel == null) return;
-
-        AddItems(await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        if (ViewModel is not { } vm) return;
+        try
         {
-            Title = "이름을 바꿀 파일 선택",
-            AllowMultiple = true
-        }));
+            AddItems(await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "이름을 바꿀 파일 선택",
+                AllowMultiple = true
+            }));
+        }
+        catch (Exception ex)
+        {
+            vm.StatusMessage = $"파일 선택 오류: {ex.Message}";
+        }
     }
 
     private async void OnAddFolderClicked(object? sender, RoutedEventArgs e)
     {
-        if (ViewModel == null) return;
-
-        AddItems(await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        if (ViewModel is not { } vm) return;
+        try
         {
-            Title = "이름을 바꿀 폴더 선택",
-            AllowMultiple = true
-        }));
+            AddItems(await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "이름을 바꿀 폴더 선택",
+                AllowMultiple = true
+            }));
+        }
+        catch (Exception ex)
+        {
+            vm.StatusMessage = $"폴더 선택 오류: {ex.Message}";
+        }
     }
 
     private async void OnSelectBmsClicked(object? sender, RoutedEventArgs e)
     {
         if (ViewModel is not { } vm) return;
-
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        try
         {
-            Title = "연동할 BMS 차트 파일 선택",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("BMS 차트 파일 (*.bms)") { Patterns = ["*.bms"] },
-                new FilePickerFileType("모든 파일 (*.*)") { Patterns = ["*.*"] }
-            ]
-        });
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "연동할 BMS 차트 파일 선택",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("BMS 차트 파일 (*.bms)") { Patterns = ["*.bms"] },
+                    new FilePickerFileType("모든 파일 (*.*)") { Patterns = ["*.*"] }
+                ]
+            });
 
-        var path = ToLocalPaths(files).FirstOrDefault();
-        if (path != null) vm.DetectedBmsPath = path;
+            var path = ToLocalPaths(files).FirstOrDefault();
+            if (path != null) vm.DetectedBmsPath = path;
+        }
+        catch (Exception ex)
+        {
+            vm.StatusMessage = $"BMS 선택 오류: {ex.Message}";
+        }
     }
 }
