@@ -3,7 +3,7 @@
 Windows PowerToys `PowerRename`의 Avalonia UI(C# / .NET 10 / MVVM) 클린룸 재구현 + stdio MCP 서버. 주 용도는 Muse Dash 커스텀 차트 WAV/OGG 및 BMS `#WAV` 에셋 일괄 정리.
 
 ## 1. 환경·버전 규칙
-- **스택:** `.NET 10.0` (`RollForward=LatestMajor`, `global.json` SDK `10.0.100`+ `latestMajor`), `Avalonia 12.1.3` (Fluent Dark), `CommunityToolkit.Mvvm 8.4.2`.
+- **스택:** `.NET 10.0` (`RollForward=LatestMajor`, `global.json` SDK `10.0.100`+ `latestMajor`), `Avalonia 12.2.1` (Fluent Dark), `CommunityToolkit.Mvvm 8.4.2`.
 - **버전 고정:** Avalonia/Toolkit 패키지는 UI 회귀 방지를 위해 정확 버전 고정(자동 상향 금지).
 - **버전 단일 출처:** `PowerRenameAvalonia.csproj`의 `<Version>`(현재 `1.1.1`) → `AppInfo.Version`(`+해시` 제거)이 `--version`과 MCP `serverInfo.version`에 공통 사용.
 - **크래시 로그:** `WinExe`라 콘솔이 없으므로 GUI 시작 실패 예외는 exe 옆 `crash.log`에 기록.
