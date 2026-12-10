@@ -88,6 +88,10 @@ public static class SelfTests
 
         RenameEngine.Transform("a.wav", false, new RenameOptions("a", "con"), out var errReserved);
         AssertTrue(errReserved != null, "Reserved device name (con.wav) is rejected");
+        RenameEngine.Transform("a.wav", false, new RenameOptions("a", "CON "), out var errReservedSpace);
+        AssertTrue(errReservedSpace != null, "Reserved device name with trailing space before dot (CON .wav) is rejected");
+        RenameEngine.Transform("a.wav", false, new RenameOptions("a.wav", "nul.txt"), out var errReservedExt);
+        AssertTrue(errReservedExt != null, "Reserved device name with custom extension (nul.txt) is rejected");
         RenameEngine.Transform("a.wav", false, new RenameOptions("a.wav", "a.wav."), out var errDot);
         AssertTrue(errDot != null, "Trailing dot is rejected");
         RenameEngine.Transform("a b.wav", false, new RenameOptions("b.wav", " "), out var errSpace);
