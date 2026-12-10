@@ -47,10 +47,22 @@ public static class FileRenamer
         if (plans.Count == 0)
             return [];
 
-        bool hasDirectories = plans.Any(p => p.IsDirectory);
+        bool hasDirectories = false;
+        for (int i = 0; i < plans.Count; i++)
+        {
+            if (plans[i].IsDirectory)
+            {
+                hasDirectories = true;
+                break;
+            }
+        }
+
         if (!hasDirectories)
         {
-            MoveWave(plans.Select((p, i) => (i, p)).ToList(), results);
+            var singleWave = new List<(int Index, RenamedPath Plan)>(plans.Count);
+            for (int i = 0; i < plans.Count; i++)
+                singleWave.Add((i, plans[i]));
+            MoveWave(singleWave, results);
             return [.. results];
         }
 
