@@ -1,7 +1,7 @@
 # 아키텍처 및 핵심 설계 원칙
 
 ## 1. 컴포넌트 맵
-- **Framework:** `.NET 10.0` (SDK `10.0.401` 빌드 확인) + `Avalonia UI 12.1.3` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
+- **Framework:** `.NET 10.0` (SDK `10.0.401` 빌드 확인) + `Avalonia UI 12.2.1` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
 
 | 경로 | 역할 |
 |---|---|
@@ -14,7 +14,7 @@
 | `ViewModels/RenameItemViewModel.cs` | 개별 파일 상태, 상태 표시 색상, `HasError`, `NewNameTooltip`, `TargetPath`, `MarkMovedTo`. |
 | `Views/MainWindow.axaml` | 다크 Fluent 테마 2열 분할 레이아웃(긴 한국어 파일명 겹침 방지 그리드 격리), 드래그 앤 드롭, 충돌·오류 배지 및 상태 툴팁. |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 서버와 4개 도구 (상세: `docs/mcp-server.md`). |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 배포본에서도 실행 가능한 자체 테스트(95개)와 성능 측정. |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 배포본에서도 실행 가능한 자체 테스트(113개)와 성능 측정. |
 
 ## 2. 리네임 엔진·탐색·충돌 규칙
 - **2-Phase 스테이징 이동 (`FileRenamer.Move` / `MoveBatch`):** Windows NTFS 대소문자 미구분 충돌(`file.wav` → `FILE.wav`), 연쇄(`a → b, b → c`), 맞교환(`a ↔ b`)을 안전하게 처리하며 2단계 실패 시 원래 이름으로 원복.
