@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using PowerRenameAvalonia.ViewModels;
 using PowerRenameAvalonia.Views;
 
@@ -17,6 +18,8 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            Dispatcher.UIThread.UnhandledException += (_, e) => AppInfo.WriteCrashLog(e.Exception);
+
             var vm = new MainViewModel();
 
             if (desktop.Args != null && desktop.Args.Length > 0)
