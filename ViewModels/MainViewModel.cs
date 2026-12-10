@@ -73,6 +73,10 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string _statusMessage = "파일 또는 폴더를 드래그 앤 드롭하거나 추가하세요.";
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApplyRenameCommand), nameof(UndoRenameCommand))]
+    private bool _isBusy;
+
     public ObservableCollection<RenameItemViewModel> AllItems { get; } = [];
 
     /// <summary>
@@ -553,17 +557,34 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private sealed record MovePlan(RenameItemViewModel Item, string OldPath, string NewPath, bool IsDirectory);
+    private sealed record MovePlan(RenameItemViewModel Item, string OldPath, string NewPath, bool IsDirectory, int Depth);
 
-    [RelayCommand]
+    private bool CanExecuteDiskOperation() => !IsBusy;
+
+    private static int CountDirectorySeparators(ReadOnlySpan<char> path)
+    {
+        int count = 0;
+        char sep = Path.DirectorySeparatorChar;
+        char altSep = Path.AltDirectorySeparatorChar;
+        foreach (char c in path)
+        {
+            if (c == sep || c == altSep) count++;
+        }
+        return count;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteDiskOperation))]
     public async Task ApplyRenameAsync()
     {
+        if (IsBusy) return;
+
         // 하위 경로부터 처리해야 상위 폴더 이름이 먼저 바뀌어 경로가 깨지는 일을 막는다.
-        var plans = AllItems
-            .Where(x => x.IsSelected && x.IsModified && !x.HasConflict)
-            .Select(x => new MovePlan(x, x.FullPath, x.TargetPath, x.IsDirectory))
-            .OrderByDescending(p => p.OldPath.Count(c => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar))
-            .ToList();
+        var plans = new List<MovePlan>();
+        foreach (var x in AllItems)
+        {
+            if (x.IsSelected && x.IsModified && !x.HasConflict)
+                plans.Add(new MovePlan(x, x.FullPath, x.TargetPath, x.IsDirectory, CountDirectorySeparators(x.FullPath)));
+        }
 
         if (plans.Count == 0)
         {
@@ -571,72 +592,88 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        string? bmsPath = SyncWithBms && HasDetectedBms ? DetectedBmsPath : null;
-        StatusMessage = $"{plans.Count}개 항목 이름 변경 중...";
+        plans.Sort(static (a, b) => b.Depth.CompareTo(a.Depth));
 
-        // 디스크 I/O는 UI 스레드 밖에서 수행한다 (수천 개 WAV에서 창이 멈추지 않도록).
-        var (results, bmsBackup, bmsSyncCount, bmsError) = await Task.Run(() =>
+        IsBusy = true;
+        try
         {
-            byte[]? backup = null;
-            if (bmsPath != null)
+            string? bmsPath = SyncWithBms && HasDetectedBms ? DetectedBmsPath : null;
+            StatusMessage = $"{plans.Count}개 항목 이름 변경 중...";
+
+            var batchInput = new List<RenamedPath>(plans.Count);
+            foreach (var p in plans)
+                batchInput.Add(new RenamedPath(p.OldPath, p.NewPath, p.IsDirectory));
+
+            // 디스크 I/O는 UI 스레드 밖에서 수행한다 (수천 개 WAV에서 창이 멈추지 않도록).
+            var (results, bmsBackup, bmsSyncCount, bmsError) = await Task.Run(() =>
             {
-                try { backup = File.ReadAllBytes(bmsPath); } catch { /* 실행 취소 시 BMS 복구만 생략 */ }
+                byte[]? backup = null;
+                if (bmsPath != null)
+                {
+                    try { backup = File.ReadAllBytes(bmsPath); } catch { /* 실행 취소 시 BMS 복구만 생략 */ }
+                }
+
+                var batchResults = FileRenamer.MoveBatch(batchInput);
+
+                // BMS에는 디스크에서 실제로 성공한 변경만 반영한다.
+                int synced = 0;
+                string? syncError = null;
+                var succeeded = new List<RenamedPath>(batchResults.Count);
+                foreach (var r in batchResults)
+                {
+                    if (r.Error == null) succeeded.Add(r.Plan);
+                }
+                if (bmsPath != null && succeeded.Count > 0)
+                {
+                    synced = BmsSyncService.SyncBmsFile(bmsPath, succeeded, out syncError);
+                }
+
+                return (batchResults, backup, synced, syncError);
+            });
+
+            var history = new List<RenamedPath>();
+            var failures = new List<(MovePlan Plan, string Error)>();
+            for (int i = 0; i < plans.Count; i++)
+            {
+                var plan = plans[i];
+                var error = results[i].Error;
+                if (error == null)
+                {
+                    plan.Item.MarkMovedTo(plan.NewPath);
+                    if (plan.IsDirectory) RebaseChildren(plan.OldPath, plan.NewPath);
+                    history.Add(results[i].Plan);
+                }
+                else
+                {
+                    failures.Add((plan, error));
+                }
             }
 
-            var batchResults = FileRenamer.MoveBatch(plans.Select(ToRenamedPath).ToList());
-
-            // BMS에는 디스크에서 실제로 성공한 변경만 반영한다.
-            int synced = 0;
-            string? syncError = null;
-            var succeeded = batchResults.Where(r => r.Error == null).Select(r => r.Plan).ToList();
-            if (bmsPath != null && succeeded.Count > 0)
+            if (history.Count > 0)
             {
-                synced = BmsSyncService.SyncBmsFile(bmsPath, succeeded, out syncError);
+                _undoHistory.Push(new UndoEntry(history, bmsPath, bmsSyncCount > 0 ? bmsBackup : null));
+                OnPropertyChanged(nameof(CanUndo));
             }
 
-            return (batchResults, backup, synced, syncError);
-        });
+            RefreshPreview();
 
-        var history = new List<RenamedPath>();
-        var failures = new List<(MovePlan Plan, string Error)>();
-        for (int i = 0; i < plans.Count; i++)
-        {
-            var plan = plans[i];
-            var error = results[i].Error;
-            if (error == null)
+            // RefreshPreview가 상태를 초기화하므로 실패 표시는 그 뒤에 남긴다.
+            foreach (var (plan, error) in failures)
             {
-                plan.Item.MarkMovedTo(plan.NewPath);
-                if (plan.IsDirectory) RebaseChildren(plan.OldPath, plan.NewPath);
-                history.Add(results[i].Plan);
+                plan.Item.Status = RenameStatus.Error;
+                plan.Item.StatusMessage = error;
             }
-            else
-            {
-                failures.Add((plan, error));
-            }
+
+            string bmsMsg = bmsPath != null ? $" (BMS 동기화: {bmsSyncCount}개 행 갱신)" : "";
+            StatusMessage = $"완료: {history.Count}개 변경 성공{bmsMsg}"
+                + (failures.Count > 0 ? $", {failures.Count}개 실패 (첫 오류: {failures[0].Error})" : "")
+                + (bmsError != null ? $" [BMS 오류: {bmsError}]" : "");
         }
-
-        if (history.Count > 0)
+        finally
         {
-            _undoHistory.Push(new UndoEntry(history, bmsPath, bmsSyncCount > 0 ? bmsBackup : null));
-            OnPropertyChanged(nameof(CanUndo));
+            IsBusy = false;
         }
-
-        RefreshPreview();
-
-        // RefreshPreview가 상태를 초기화하므로 실패 표시는 그 뒤에 남긴다.
-        foreach (var (plan, error) in failures)
-        {
-            plan.Item.Status = RenameStatus.Error;
-            plan.Item.StatusMessage = error;
-        }
-
-        string bmsMsg = bmsPath != null ? $" (BMS 동기화: {bmsSyncCount}개 행 갱신)" : "";
-        StatusMessage = $"완료: {history.Count}개 변경 성공{bmsMsg}"
-            + (failures.Count > 0 ? $", {failures.Count}개 실패 (첫 오류: {failures[0].Error})" : "")
-            + (bmsError != null ? $" [BMS 오류: {bmsError}]" : "");
     }
-
-    private static RenamedPath ToRenamedPath(MovePlan plan) => new(plan.OldPath, plan.NewPath, plan.IsDirectory);
 
     /// <summary>폴더 이름이 바뀐 뒤, 그 아래에 있던 목록 항목들의 경로를 새 폴더 기준으로 고친다.</summary>
     private void RebaseChildren(string oldDir, string newDir)
@@ -667,64 +704,79 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanExecuteDiskOperation))]
     public async Task UndoRenameAsync()
     {
-        if (_undoHistory.Count == 0) return;
+        if (IsBusy || _undoHistory.Count == 0) return;
 
-        var entry = _undoHistory.Pop();
-        OnPropertyChanged(nameof(CanUndo));
-
-        // 적용 순서의 역순으로 되돌린다 (상위 폴더 → 하위 항목).
-        var reversed = Enumerable.Reverse(entry.Files).ToList();
-        var (restored, failCount) = await Task.Run(() =>
+        IsBusy = true;
+        try
         {
-            var undoPlans = reversed
-                .Select(r => new RenamedPath(r.NewPath, r.OldPath, r.IsDirectory))
-                .ToList();
+            var entry = _undoHistory.Pop();
+            OnPropertyChanged(nameof(CanUndo));
 
-            var batchResults = FileRenamer.MoveBatch(undoPlans);
-            var ok = new List<RenamedPath>(batchResults.Count);
-            int failed = 0;
-            for (int i = 0; i < batchResults.Count; i++)
+            // 적용 순서의 역순으로 되돌린다 (상위 폴더 → 하위 항목).
+            var undoPlans = new List<RenamedPath>(entry.Files.Count);
+            for (int i = entry.Files.Count - 1; i >= 0; i--)
             {
-                if (batchResults[i].Error == null)
-                    ok.Add(reversed[i]);
-                else
-                    failed++;
+                var r = entry.Files[i];
+                undoPlans.Add(new RenamedPath(r.NewPath, r.OldPath, r.IsDirectory));
             }
 
-            // BMS는 동기화 직전의 원본 바이트로 복구 (인코딩·BOM 보존)
-            if (entry.BmsPath != null && entry.BmsBackup != null && File.Exists(entry.BmsPath))
+            var (restored, failCount) = await Task.Run(() =>
             {
-                try { File.WriteAllBytes(entry.BmsPath, entry.BmsBackup); } catch { /* 상태 메시지로 충분 */ }
+                var batchResults = FileRenamer.MoveBatch(undoPlans);
+                var ok = new List<RenamedPath>(batchResults.Count);
+                int failed = 0;
+                for (int i = 0; i < batchResults.Count; i++)
+                {
+                    if (batchResults[i].Error == null)
+                    {
+                        var plan = undoPlans[i];
+                        ok.Add(new RenamedPath(plan.NewPath, plan.OldPath, plan.IsDirectory));
+                    }
+                    else
+                    {
+                        failed++;
+                    }
+                }
+
+                // BMS는 동기화 직전의 원본 바이트로 복구 (인코딩·BOM 보존)
+                if (entry.BmsPath != null && entry.BmsBackup != null && File.Exists(entry.BmsPath))
+                {
+                    try { File.WriteAllBytes(entry.BmsPath, entry.BmsBackup); } catch { /* 상태 메시지로 충분 */ }
+                }
+
+                return (ok, failed);
+            });
+
+            // 폴더 복구는 하위 항목 경로를 연쇄적으로 바꾸므로 그때는 매번 직접 찾고,
+            // 파일만 있는 일반적인 경우에는 사전 조회로 O(n) 에 처리한다.
+            bool hasDirectories = restored.Any(r => r.IsDirectory);
+            var byPath = hasDirectories ? null : AllItems
+                .GroupBy(x => x.FullPath, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            RenameItemViewModel? Find(string path) => byPath != null
+                ? byPath.GetValueOrDefault(path)
+                : AllItems.FirstOrDefault(x => x.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase));
+
+            foreach (var rename in restored)
+            {
+                if (Find(rename.NewPath) is { } item)
+                {
+                    item.MarkMovedTo(rename.OldPath);
+                    if (rename.IsDirectory) RebaseChildren(rename.NewPath, rename.OldPath);
+                }
             }
 
-            return (ok, failed);
-        });
-
-        // 폴더 복구는 하위 항목 경로를 연쇄적으로 바꾸므로 그때는 매번 직접 찾고,
-        // 파일만 있는 일반적인 경우에는 사전 조회로 O(n) 에 처리한다.
-        bool hasDirectories = restored.Any(r => r.IsDirectory);
-        var byPath = hasDirectories ? null : AllItems
-            .GroupBy(x => x.FullPath, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-        RenameItemViewModel? Find(string path) => byPath != null
-            ? byPath.GetValueOrDefault(path)
-            : AllItems.FirstOrDefault(x => x.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase));
-
-        foreach (var rename in restored)
-        {
-            if (Find(rename.NewPath) is { } item)
-            {
-                item.MarkMovedTo(rename.OldPath);
-                if (rename.IsDirectory) RebaseChildren(rename.NewPath, rename.OldPath);
-            }
+            string bmsMsg = entry.BmsBackup != null ? " 및 BMS 파일" : "";
+            StatusMessage = $"실행 취소 완료: {restored.Count}개 파일{bmsMsg} 복구됨" + (failCount > 0 ? $", {failCount}개 실패" : "");
+            RefreshPreview();
         }
-
-        string bmsMsg = entry.BmsBackup != null ? " 및 BMS 파일" : "";
-        StatusMessage = $"실행 취소 완료: {restored.Count}개 파일{bmsMsg} 복구됨" + (failCount > 0 ? $", {failCount}개 실패" : "");
-        RefreshPreview();
+        finally
+        {
+            IsBusy = false;
+        }
     }
 }
