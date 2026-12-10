@@ -407,8 +407,9 @@ public static class SelfTests
             string payload = string.Join("\n", requests.Select(r => r.ToJsonString())) + "\n";
             using var input = new MemoryStream(Encoding.UTF8.GetBytes(payload));
             using var output = new MemoryStream();
-            var server = new McpServer(input, output, TextWriter.Null);
+            using var server = new McpServer(input, output, TextWriter.Null);
             server.RunAsync().GetAwaiter().GetResult();
+            AssertTrue(input.CanRead, "McpServer leaves input stream open after RunAsync");
 
             output.Position = 0;
             using var reader = new StreamReader(output, new UTF8Encoding(false));
@@ -463,6 +464,9 @@ public static class SelfTests
             ["params"] = new JsonObject { ["name"] = 5 }
         }).Single();
         AssertEqual(badCall["error"]!["code"]!.GetValue<int>().ToString(), "-32602", "MCP tools/call with non-string name is a params error");
+
+        var unknownCall = CallMcp(ToolCall(92, "unknown_tool", new JsonObject())).Single();
+        AssertEqual(unknownCall["error"]!["code"]!.GetValue<int>().ToString(), "-32601", "MCP tools/call with unknown tool returns method not found");
 
         var listRes = CallMcp(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 2, ["method"] = "tools/list" }).Single();
         AssertEqual(listRes["result"]!["tools"]!.AsArray().Count.ToString(), "4", "MCP tools/list returns 4 tools");
