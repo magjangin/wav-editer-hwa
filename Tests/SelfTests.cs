@@ -389,6 +389,11 @@ public static class SelfTests
         AssertEqual(vm.OriginalCount.ToString(), "0", "ClearAll empties AllItems");
         AssertEqual(vm.DisplayItems.Count.ToString(), "0", "ClearAll empties DisplayItems");
         AssertTrue(!vm.IsAllSelected, "ClearAll updates IsAllSelected to false");
+
+        vm.IsBusy = true;
+        AssertTrue(!vm.ApplyRenameCommand.CanExecute(null), "ApplyRenameCommand disabled while IsBusy");
+        AssertTrue(!vm.UndoRenameCommand.CanExecute(null), "UndoRenameCommand disabled while IsBusy");
+        vm.IsBusy = false;
     }
 
     private static void TestMcpEndToEnd(string root)
