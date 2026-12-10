@@ -5,7 +5,7 @@ Windows PowerToys `PowerRename`의 Avalonia UI(C# / .NET 10 / MVVM) 클린룸 �
 ## 1. 환경·버전 규칙
 - **스택:** `.NET 10.0` (`RollForward=LatestMajor`, `global.json` SDK `10.0.100`+ `latestMajor`), `Avalonia 12.2.1` (Fluent Dark), `CommunityToolkit.Mvvm 8.4.2`.
 - **버전 고정:** Avalonia/Toolkit 패키지는 UI 회귀 방지를 위해 정확 버전 고정(자동 상향 금지).
-- **버전 단일 출처:** `PowerRenameAvalonia.csproj`의 `<Version>`(현재 `1.1.2`) → `AppInfo.Version`(`+해시` 제거)이 `--version`과 MCP `serverInfo.version`에 공통 사용.
+- **버전 단일 출처:** `PowerRenameAvalonia.csproj`의 `<Version>`(현재 `1.1.3`) → `AppInfo.Version`(`+해시` 제거)이 `--version`과 MCP `serverInfo.version`에 공통 사용.
 - **크래시 로그:** `WinExe`라 콘솔이 없으므로 GUI 시작 실패 예외는 exe 옆 `crash.log`에 기록.
 
 ## 2. 상시 불변식 (절대 깨뜨리지 말 것)
@@ -18,7 +18,7 @@ Windows PowerToys `PowerRename`의 Avalonia UI(C# / .NET 10 / MVVM) 클린룸 �
 ## 3. 빌드·테스트·배포 명령
 - 앱 실행 / 버전: `dotnet run` / `dotnet run -- --version`
 - 엄격 빌드: `dotnet build -warnaserror`
-- 자체 테스트(107개 E2E·회귀): `dotnet run -- --test`
+- 자체 테스트(109개 E2E·회귀): `dotnet run -- --test`
 - 성능 측정(기본 2,000 WAV): `dotnet run -c Release -- --bench [개수]`
 - 릴리즈 배포: `dotnet publish -c Release -o Publish` → `Publish/PowerRenameAvalonia.exe`
   - MCP 실행 중 파일이 잠기면 클라이언트를 닫거나 실행 중 `.exe`/DLL을 `.old`로 rename-aside 후 publish.
