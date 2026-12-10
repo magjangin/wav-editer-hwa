@@ -105,6 +105,9 @@ public sealed class RenameEngine
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
 
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> ReservedNamesLookup =
+        ReservedNames.GetAlternateLookup<ReadOnlySpan<char>>();
+
     private static bool IsValidFileName(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(InvalidFileNameChars) >= 0)
@@ -115,8 +118,8 @@ public sealed class RenameEngine
             return false;
 
         int dot = name.IndexOf('.');
-        string baseName = (dot < 0 ? name : name[..dot]).TrimEnd(' ');
-        return !ReservedNames.Contains(baseName);
+        ReadOnlySpan<char> baseName = (dot < 0 ? name.AsSpan() : name.AsSpan(0, dot)).TrimEnd(' ');
+        return !ReservedNamesLookup.Contains(baseName);
     }
 
     private string Replace(string target)

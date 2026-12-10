@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -11,6 +12,8 @@ namespace PowerRenameAvalonia.Views;
 
 public partial class MainWindow : Window
 {
+    private bool _isPickerOpen;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -37,48 +40,52 @@ public partial class MainWindow : Window
     {
         var files = e.DataTransfer.TryGetFiles();
         e.DragEffects = files is { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
     }
 
     private void OnDrop(object? sender, DragEventArgs e) => AddItems(e.DataTransfer.TryGetFiles());
 
-    private async void OnAddFilesClicked(object? sender, RoutedEventArgs e)
+    private async Task RunPickerAsync(Func<MainViewModel, Task> action, string errorPrefix)
     {
-        if (ViewModel is not { } vm) return;
+        if (ViewModel is not { } vm || _isPickerOpen || !StorageProvider.CanOpen) return;
+
+        _isPickerOpen = true;
         try
+        {
+            await action(vm);
+        }
+        catch (Exception ex)
+        {
+            vm.StatusMessage = $"{errorPrefix}: {ex.Message}";
+        }
+        finally
+        {
+            _isPickerOpen = false;
+        }
+    }
+
+    private async void OnAddFilesClicked(object? sender, RoutedEventArgs e)
+        => await RunPickerAsync(async _ =>
         {
             AddItems(await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = "이름을 바꿀 파일 선택",
                 AllowMultiple = true
             }));
-        }
-        catch (Exception ex)
-        {
-            vm.StatusMessage = $"파일 선택 오류: {ex.Message}";
-        }
-    }
+        }, "파일 선택 오류");
 
     private async void OnAddFolderClicked(object? sender, RoutedEventArgs e)
-    {
-        if (ViewModel is not { } vm) return;
-        try
+        => await RunPickerAsync(async _ =>
         {
             AddItems(await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
                 Title = "이름을 바꿀 폴더 선택",
                 AllowMultiple = true
             }));
-        }
-        catch (Exception ex)
-        {
-            vm.StatusMessage = $"폴더 선택 오류: {ex.Message}";
-        }
-    }
+        }, "폴더 선택 오류");
 
     private async void OnSelectBmsClicked(object? sender, RoutedEventArgs e)
-    {
-        if (ViewModel is not { } vm) return;
-        try
+        => await RunPickerAsync(async vm =>
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
@@ -93,10 +100,5 @@ public partial class MainWindow : Window
 
             var path = ToLocalPaths(files).FirstOrDefault();
             if (path != null) vm.DetectedBmsPath = path;
-        }
-        catch (Exception ex)
-        {
-            vm.StatusMessage = $"BMS 선택 오류: {ex.Message}";
-        }
-    }
+        }, "BMS 선택 오류");
 }
