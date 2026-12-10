@@ -22,8 +22,10 @@ sealed class Program
                 return 0;
 
             case "mcp":
-                var server = new McpServer(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
-                return server.RunAsync().GetAwaiter().GetResult();
+                using (var server = new McpServer(Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error))
+                {
+                    return server.RunAsync().GetAwaiter().GetResult();
+                }
 
             case "--version":
                 Console.WriteLine(AppInfo.Version);

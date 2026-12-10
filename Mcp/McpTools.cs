@@ -149,10 +149,16 @@ public static class McpTools
 
     private static string[] FindTargetFiles(string dir, bool onlyWav)
     {
-        var files = Directory.GetFiles(dir, onlyWav ? "*.wav" : "*", FileScanner.Options(true));
-        return onlyWav
-            ? files.Where(f => Path.GetExtension(f).Equals(".wav", StringComparison.OrdinalIgnoreCase)).ToArray()
-            : files;
+        if (!onlyWav)
+            return Directory.GetFiles(dir, "*", FileScanner.Options(true));
+
+        var result = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(dir, "*.wav", FileScanner.Options(true)))
+        {
+            if (Path.GetExtension(file.AsSpan()).Equals(".wav", StringComparison.OrdinalIgnoreCase))
+                result.Add(file);
+        }
+        return [.. result];
     }
 
     private static Task<(string text, bool isError)> HandleScanWavAssetsAsync(JsonObject args, CancellationToken ct)
