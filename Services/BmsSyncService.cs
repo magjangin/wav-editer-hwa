@@ -65,10 +65,14 @@ public static class BmsSyncService
     {
         try
         {
-            // 이름순으로 고정해 파일 시스템 열거 순서에 따라 결과가 흔들리지 않게 한다.
-            return Directory.EnumerateFiles(dir, "*.bms", FileScanner.Options(false))
-                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
+            // 이름순으로 고정해 파일 시스템 열거 순서에 따라 결과가 흔들리지 않게 한다(정렬 없이 O(N) 단일 패스).
+            string? best = null;
+            foreach (var file in Directory.EnumerateFiles(dir, "*.bms", FileScanner.Options(false)))
+            {
+                if (best == null || string.Compare(file, best, StringComparison.OrdinalIgnoreCase) < 0)
+                    best = file;
+            }
+            return best;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -107,10 +111,11 @@ public static class BmsSyncService
             var (text, encoding) = ReadText(original);
 
             int replacedCount = 0;
+            var existsCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             string updated = WavDefinitionRegex.Replace(text, m =>
             {
                 string wavPath = m.Groups[2].Value;
-                string newPath = ResolveUpdatedWavPath(wavPath, bmsDir, nameMap, relativeMap, dirLeafMap);
+                string newPath = ResolveUpdatedWavPath(wavPath, bmsDir, nameMap, relativeMap, dirLeafMap, existsCache);
 
                 if (string.Equals(newPath, wavPath, StringComparison.Ordinal)) return m.Value;
                 replacedCount++;
@@ -142,7 +147,8 @@ public static class BmsSyncService
         string bmsDir,
         Dictionary<string, string> nameMap,
         Dictionary<string, string> relativeMap,
-        Dictionary<string, string> dirLeafMap)
+        Dictionary<string, string> dirLeafMap,
+        Dictionary<string, bool> existsCache)
     {
         // 1. 폴더 이름 변경이 있으면 각 경로 세그먼트를 원래 구분자를 유지한 채 갱신한다.
         string afterDir = RewriteDirectorySegments(wavPath, dirLeafMap, out bool dirChanged);
@@ -156,7 +162,15 @@ public static class BmsSyncService
         if (nameMap.TryGetValue(fileName, out var newFileName))
         {
             bool hasDir = afterDir.IndexOfAny(['\\', '/']) >= 0;
-            if (!hasDir || !File.Exists(ToDiskPath(bmsDir, afterDir)))
+            if (!hasDir)
+                return ReplaceFileName(afterDir, newFileName);
+
+            if (!existsCache.TryGetValue(afterDir, out bool exists))
+            {
+                exists = File.Exists(ToDiskPath(bmsDir, afterDir));
+                existsCache[afterDir] = exists;
+            }
+            if (!exists)
                 return ReplaceFileName(afterDir, newFileName);
         }
 
@@ -284,7 +298,12 @@ public static class BmsSyncService
     }
 
     private static string ToDiskPath(string bmsDir, string bmsRelPath)
-        => Path.Combine(bmsDir, bmsRelPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar));
+    {
+        string normalized = Path.DirectorySeparatorChar == '\\'
+            ? (bmsRelPath.Contains('/') ? bmsRelPath.Replace('/', '\\') : bmsRelPath)
+            : (bmsRelPath.Contains('\\') ? bmsRelPath.Replace('\\', '/') : bmsRelPath);
+        return Path.Combine(bmsDir, normalized);
+    }
 
     // BMS 경로는 OS와 무관하게 '\' 와 '/' 를 모두 구분자로 취급한다.
     private static string GetFileName(string bmsPath)
