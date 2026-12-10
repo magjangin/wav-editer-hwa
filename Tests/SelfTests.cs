@@ -246,6 +246,12 @@ public static class SelfTests
         string after = File.ReadAllText(bms);
         AssertTrue(after.Contains("#WAV01 1번 씬_v2\\a.wav"), "Folder rename preserves backslash separator");
         AssertTrue(after.Contains("#WAV02 1번 씬_v2/b.wav"), "Folder rename preserves forward slash separator");
+
+        // 여러 BMS 파일이 있을 때 알파벳순 첫 번째 파일을 일관되게 선택해야 한다.
+        File.WriteAllText(Path.Combine(dir, "aaa_first.bms"), "#TITLE a\n", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "zzz_last.bms"), "#TITLE z\n", new UTF8Encoding(false));
+        AssertEqual(BmsSyncService.DetectBmsFile([dir]) ?? "", Path.Combine(dir, "aaa_first.bms"), "DetectBmsFile picks alphabetically first BMS");
+        AssertEqual(BmsSyncService.ReadWavDefinitions(bms).Count.ToString(), "2", "ReadWavDefinitions reads both updated lines");
     }
 
     private static void TestGuiApplySyncsBmsAndUndoRestores(string root)
