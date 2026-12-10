@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace PowerRenameAvalonia.Mcp;
 
-public sealed class McpServer
+public sealed class McpServer : IDisposable
 {
     private static readonly string[] SupportedProtocolVersions = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
     private static readonly JsonSerializerOptions JsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -28,9 +28,11 @@ public sealed class McpServer
     private readonly Stream _output;
     private readonly TextWriter _log;
     private readonly IReadOnlyList<McpTool> _tools;
+    private readonly Dictionary<string, McpTool> _toolMap;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly SemaphoreSlim _toolLock = new(1, 1);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _inflight = new();
+    private bool _disposed;
 
     public McpServer(Stream input, Stream output, TextWriter log)
     {
@@ -38,12 +40,28 @@ public sealed class McpServer
         _output = output;
         _log = log;
         _tools = McpTools.Create();
+        _toolMap = _tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        foreach (var (_, cts) in _inflight)
+        {
+            try { cts.Cancel(); } catch { /* 종료 중 취소 예외 무시 */ }
+            cts.Dispose();
+        }
+        _inflight.Clear();
+        _writeLock.Dispose();
+        _toolLock.Dispose();
     }
 
     public async Task<int> RunAsync(CancellationToken ct = default)
     {
         _log.WriteLine("[mcp] wav-bms-renamer 시작 (stdio)");
-        using var reader = new StreamReader(_input, new UTF8Encoding(false));
+        using var reader = new StreamReader(_input, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
         var pending = new List<Task>();
 
         while (!ct.IsCancellationRequested)
@@ -202,7 +220,7 @@ public sealed class McpServer
             {
                 ["name"] = tool.Name,
                 ["description"] = tool.Description,
-                ["inputSchema"] = JsonNode.Parse(tool.InputSchemaJson)
+                ["inputSchema"] = tool.InputSchema.DeepClone()
             });
         }
         return new JsonObject { ["tools"] = array };
@@ -214,8 +232,7 @@ public sealed class McpServer
         if (string.IsNullOrEmpty(name))
             throw new McpRpcException(-32602, "tools/call: name is required");
 
-        var tool = _tools.FirstOrDefault(t => t.Name == name);
-        if (tool == null)
+        if (!_toolMap.TryGetValue(name, out var tool))
             throw new McpRpcException(-32601, $"Tool not found: {name}");
 
         var arguments = @params?["arguments"] as JsonObject ?? new JsonObject();
@@ -243,16 +260,16 @@ public sealed class McpServer
         return response;
     }
 
-    private async Task SendAsync(JsonObject payload)
+    private async Task SendAsync(JsonObject payload, CancellationToken ct = default)
     {
         string json = payload.ToJsonString(JsonOptions);
         byte[] bytes = Encoding.UTF8.GetBytes(json + "\n");
 
-        await _writeLock.WaitAsync();
+        await _writeLock.WaitAsync(ct);
         try
         {
-            await _output.WriteAsync(bytes);
-            await _output.FlushAsync();
+            await _output.WriteAsync(bytes, ct);
+            await _output.FlushAsync(ct);
         }
         finally
         {
@@ -304,14 +321,14 @@ public sealed class McpTool
 {
     public string Name { get; }
     public string Description { get; }
-    public string InputSchemaJson { get; }
+    public JsonNode InputSchema { get; }
     public Func<JsonObject, CancellationToken, Task<(string text, bool isError)>> Handler { get; }
 
     public McpTool(string name, string description, string inputSchemaJson, Func<JsonObject, CancellationToken, Task<(string text, bool isError)>> handler)
     {
         Name = name;
         Description = description;
-        InputSchemaJson = inputSchemaJson;
+        InputSchema = JsonNode.Parse(inputSchemaJson) ?? new JsonObject();
         Handler = handler;
     }
 
