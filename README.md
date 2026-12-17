@@ -1,3 +1,5 @@
+[한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 # PowerRename Avalonia (WAV Editor & BMS Sync Mode)
 
 Windows PowerToys의 **PowerRename** 기능을 Avalonia UI (C# / .NET 10 / MVVM)로 클린 룸 재구현하고, **리듬 게임 커스텀 차트(BMS) 및 대량 WAV 에셋 관리에 특화된 BMS 자동 동기화 기능**을 추가한 배치 리네이머입니다.
