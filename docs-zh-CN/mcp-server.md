@@ -1,4 +1,4 @@
-[한국어](mcp-server.md) · [English](mcp-server.en.md) · [日本語](mcp-server.ja.md) · [简体中文](mcp-server.zh-CN.md)
+[한국어](../docs/mcp-server.md) · [English](../docs-en/mcp-server.md) · [日本語](../docs-ja/mcp-server.md) · [简体中文](../docs-zh-CN/mcp-server.md)
 
 > 本文档为韩语原版的翻译。
 

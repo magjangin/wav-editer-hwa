@@ -1,4 +1,4 @@
-[한국어](architecture-and-rationale.md) · [English](architecture-and-rationale.en.md) · [日本語](architecture-and-rationale.ja.md) · [简体中文](architecture-and-rationale.zh-CN.md)
+[한국어](../docs/architecture-and-rationale.md) · [English](../docs-en/architecture-and-rationale.md) · [日本語](../docs-ja/architecture-and-rationale.md) · [简体中文](../docs-zh-CN/architecture-and-rationale.md)
 
 > このドキュメントは韓国語版の翻訳です。
 
@@ -17,7 +17,7 @@
 | `ViewModels/MainViewModel.cs` | リスト状態、包含オプションのリアルタイム同期、フィルタリング、リアルタイムプレビュー、ゼロアロケーション衝突検知、`SelectedScopeIndex`/書式アクティブプロパティ、`MoveBatch` ベースの非同期適用/Undo スタック。 |
 | `ViewModels/RenameItemViewModel.cs` | 個別ファイル状態、状態表示色、`HasError`、`NewNameTooltip`、`TargetPath`、`MarkMovedTo`。 |
 | `Views/MainWindow.axaml` | ダーク Fluent テーマ 2 列分割レイアウト（長い韓国語ファイル名の重なり防止グリッド隔離）、ドラッグ＆ドロップ、衝突・エラーバッジおよび状態ツールチップ。 |
-| `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 サーバーと 4 つのツール（詳細: [mcp-server.ja.md](mcp-server.ja.md)）。 |
+| `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 サーバーと 4 つのツール（詳細: [mcp-server.md](mcp-server.md)）。 |
 | `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 配布版でも実行可能な自己テスト（113 件）と性能計測。 |
 
 ## 2. リネームエンジン・探索・衝突ルール

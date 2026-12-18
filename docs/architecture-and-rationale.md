@@ -1,4 +1,4 @@
-[한국어](architecture-and-rationale.md) · [English](architecture-and-rationale.en.md) · [日本語](architecture-and-rationale.ja.md) · [简体中文](architecture-and-rationale.zh-CN.md)
+[한국어](../docs/architecture-and-rationale.md) · [English](../docs-en/architecture-and-rationale.md) · [日本語](../docs-ja/architecture-and-rationale.md) · [简体中文](../docs-zh-CN/architecture-and-rationale.md)
 
 # 아키텍처 및 핵심 설계 원칙
 
