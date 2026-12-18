@@ -1,3 +1,5 @@
+[한국어](scripts-and-history.md) · [English](scripts-and-history.en.md) · [日本語](scripts-and-history.ja.md) · [简体中文](scripts-and-history.zh-CN.md)
+
 # 부가 스크립트, 히스토리 및 Dead Ends
 
 ## 1. 활성 PowerShell 스크립트 (`scripts/`)
