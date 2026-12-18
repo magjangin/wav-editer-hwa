@@ -1,4 +1,4 @@
-[한국어](architecture-and-rationale.md) · [English](architecture-and-rationale.en.md) · [日本語](architecture-and-rationale.ja.md) · [简体中文](architecture-and-rationale.zh-CN.md)
+[한국어](../docs/architecture-and-rationale.md) · [English](../docs-en/architecture-and-rationale.md) · [日本語](../docs-ja/architecture-and-rationale.md) · [简体中文](../docs-zh-CN/architecture-and-rationale.md)
 
 > This is a translation of the Korean document.
 
@@ -17,7 +17,7 @@
 | `ViewModels/MainViewModel.cs` | List state, live sync of inclusion options, filtering, live preview, zero-allocation conflict detection, `SelectedScopeIndex`/formatting active properties, `MoveBatch`-based async apply/Undo stack. |
 | `ViewModels/RenameItemViewModel.cs` | Per-file state, status color, `HasError`, `NewNameTooltip`, `TargetPath`, `MarkMovedTo`. |
 | `Views/MainWindow.axaml` | Dark Fluent 2-column split layout (isolated grid preventing overlap on long Korean filenames), drag & drop, conflict/error badges, and status tooltips. |
-| `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 server and 4 tools (details: [mcp-server.en.md](mcp-server.en.md)). |
+| `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 server and 4 tools (details: [mcp-server.md](mcp-server.md)). |
 | `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | Self-contained test suite runnable even on published builds (113 tests) and performance benchmarks. |
 
 ## 2. Rename Engine, Traversal & Conflict Rules

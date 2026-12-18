@@ -1,4 +1,4 @@
-[한국어](scripts-and-history.md) · [English](scripts-and-history.en.md) · [日本語](scripts-and-history.ja.md) · [简体中文](scripts-and-history.zh-CN.md)
+[한국어](../docs/scripts-and-history.md) · [English](../docs-en/scripts-and-history.md) · [日本語](../docs-ja/scripts-and-history.md) · [简体中文](../docs-zh-CN/scripts-and-history.md)
 
 # 부가 스크립트, 히스토리 및 Dead Ends
 

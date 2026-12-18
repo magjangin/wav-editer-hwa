@@ -1,4 +1,4 @@
-[한국어](architecture-and-rationale.md) · [English](architecture-and-rationale.en.md) · [日本語](architecture-and-rationale.ja.md) · [简体中文](architecture-and-rationale.zh-CN.md)
+[한국어](../docs/architecture-and-rationale.md) · [English](../docs-en/architecture-and-rationale.md) · [日本語](../docs-ja/architecture-and-rationale.md) · [简体中文](../docs-zh-CN/architecture-and-rationale.md)
 
 > 本文档为韩语原版的翻译。
 
@@ -17,7 +17,7 @@
 | `ViewModels/MainViewModel.cs` | 列表状态、包含选项实时同步、过滤、实时预览、零分配冲突检测、`SelectedScopeIndex`/格式启用属性、基于 `MoveBatch` 的异步应用/Undo 栈。 |
 | `ViewModels/RenameItemViewModel.cs` | 单个文件状态、状态显示色、`HasError`、`NewNameTooltip`、`TargetPath`、`MarkMovedTo`。 |
 | `Views/MainWindow.axaml` | 深色 Fluent 主题双栏布局（网格隔离防止长韩文文件名重叠）、拖放、冲突/错误徽章与状态提示。 |
-| `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 服务器与 4 个工具（详见 [mcp-server.zh-CN.md](mcp-server.zh-CN.md)）。 |
+| `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 服务器与 4 个工具（详见 [mcp-server.md](mcp-server.md)）。 |
 | `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 在发布版中也可直接运行的自测试（113 项）与性能基准测试。 |
 
 ## 2. 重命名引擎·扫描·冲突规则
