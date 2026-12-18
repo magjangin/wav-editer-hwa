@@ -17,7 +17,7 @@ A batch renamer that is a clean-room reimplementation of the **PowerRename** fea
 
 2. **🎼 BMS chart sync (killer feature)**
    - **Automatically detects and links** `*.bms` files (e.g. `hwa2.bms`) in the folder containing the WAV files or in a parent folder
-   - When you rename WAV files or scene folders, the `#WAVxxx <경로\파일명>` (path\file name) entries inside the BMS are also **automatically replaced and updated in real time**
+   - When you rename WAV files or scene folders, the `#WAVxxx <path\filename>` entries inside the BMS are also **automatically replaced and updated in real time**
    - Prevents mismatching files with the same name across multiple scene folders (relative path first + check that the file actually exists on disk)
    - Automatically creates a backup of the original BMS file (`*.bms.bak`), and Undo restores the BMS as well
    - Preserves the original encoding (UTF-8 with or without BOM, CP949) and line endings (LF/CRLF) as-is
