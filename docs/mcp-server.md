@@ -1,3 +1,5 @@
+[한국어](mcp-server.md) · [English](mcp-server.en.md) · [日本語](mcp-server.ja.md) · [简体中文](mcp-server.zh-CN.md)
+
 # MCP (Model Context Protocol) 서버 가이드
 
 ## 1. 실행 및 프로토콜
