@@ -5,7 +5,7 @@
 # アーキテクチャおよびコア設計原則
 
 ## 1. コンポーネントマップ
-- **Framework:** `.NET 10.0` (SDK `10.0.401` ビルド確認) + `Avalonia UI 12.2.1` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
+- **Framework:** `.NET 10.0` (SDK `10.0.401` ビルド確認) + `Avalonia UI 12.2.2` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
 
 | パス | 役割 |
 |---|---|

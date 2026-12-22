@@ -3,7 +3,7 @@
 # 아키텍처 및 핵심 설계 원칙
 
 ## 1. 컴포넌트 맵
-- **Framework:** `.NET 10.0` (SDK `10.0.401` 빌드 확인) + `Avalonia UI 12.2.1` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
+- **Framework:** `.NET 10.0` (SDK `10.0.401` 빌드 확인) + `Avalonia UI 12.2.2` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
 
 | 경로 | 역할 |
 |---|---|

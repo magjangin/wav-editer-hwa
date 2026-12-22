@@ -5,7 +5,7 @@
 # 架构与核心设计原则
 
 ## 1. 组件映射
-- **Framework:** `.NET 10.0`（已在 SDK `10.0.401` 验证构建）+ `Avalonia UI 12.2.1`（Fluent Dark）+ `CommunityToolkit.Mvvm 8.4.2`
+- **Framework:** `.NET 10.0`（已在 SDK `10.0.401` 验证构建）+ `Avalonia UI 12.2.2`（Fluent Dark）+ `CommunityToolkit.Mvvm 8.4.2`
 
 | 路径 | 职责 |
 |---|---|

@@ -5,7 +5,7 @@
 # Architecture & Core Design Principles
 
 ## 1. Component Map
-- **Framework:** `.NET 10.0` (verified build on SDK `10.0.401`) + `Avalonia UI 12.2.1` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
+- **Framework:** `.NET 10.0` (verified build on SDK `10.0.401`) + `Avalonia UI 12.2.2` (Fluent Dark) + `CommunityToolkit.Mvvm 8.4.2`
 
 | Path | Role |
 |---|---|
