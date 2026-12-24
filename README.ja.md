@@ -58,7 +58,7 @@ dotnet run
 # 警告なしの厳格ビルド
 dotnet build -warnaserror
 
-# 自己整合性テスト（エンジン + 一括移動 + BMS 同期 + GUI フロー + MCP E2E、113 件）
+# 自己整合性テスト（エンジン + 一括移動 + BMS 同期 + GUI フロー + MCP E2E、128 件）
 dotnet run -- --test
 
 # 大量 WAV のパフォーマンス測定（デフォルト 2,000 個）

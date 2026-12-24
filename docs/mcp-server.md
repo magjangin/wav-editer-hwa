@@ -18,6 +18,7 @@
 ## 3. 동시성·충돌·파싱 규칙
 - **비동기 읽기 + 직렬 도구 실행:** MCP 요청은 `Task.Run`으로 읽기 루프에서 분리해 긴 `apply_rename` 중에도 `notifications/cancelled`를 읽을 수 있게 하되, 도구 핸들러(동기 디스크 I/O) 실행은 `_toolLock`으로 직렬화해 같은 폴더 동시 변경을 막는다.
 - **예외 격리:** 처리되지 않은 예외는 미관찰 Task로 서버를 죽이지 않도록 로그만 남긴다.
+- **인자 확인 (`Mcp/McpArguments.cs`, v1.1.7):** 도구를 실행하기 전에 도구 정의(`inputSchema`)와 대조해 빠진 필수 인자, 모르는 인자 이름, 틀린 형식, `enum`에 없는 값을 거절한다. 예전에는 조용히 기본값으로 바꿔서, `replace_text`를 `replaceText`로 잘못 적으면 `apply_rename`이 실제 파일 이름에서 `search_text`를 지웠다. `"true"`/`"false"` 글자, 대소문자가 다른 `enum`, `null`은 그대로 받는다.
 - **충돌 규칙 (GUI와 동일):** 같은 대상으로 모이는 변경뿐 아니라 대상 자리에 이름이 안 바뀌는 기존 파일(`stationarySet`)이 있어도 충돌로 보고. 이동 예정 원본(`movingSources`)이 비켜주는 자리(연쇄·맞교환·대소문자 변경)는 충돌 아님.
 - **폴더 탐색:** GUI와 동일하게 `FileScanner.Options`(`IgnoreInaccessible=true`, `AttributesToSkip=0`)를 사용해 접근 불가 하위 폴더 하나로 도구 전체가 실패하지 않도록 방어.
 - **입력/출력 관용성:**

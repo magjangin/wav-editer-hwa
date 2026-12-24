@@ -517,6 +517,33 @@ public static class SelfTests
         AssertEqual(conflictJson["conflict_count"]?.GetValue<int>().ToString() ?? "0", "1", "MCP preview reports conflict with existing unmoved file");
         File.Delete(Path.Combine(s1, "kick_dt1.99.wav"));
 
+        // 틀린 인자로는 디스크를 건드리지 않는다. replace_text를 잘못 적으면 빈 글자로 바꾸라는 뜻이 되어 이름이 지워졌었다.
+        foreach (var (label, name, value) in new (string, string, JsonNode?)[]
+        {
+            ("unknown argument", "replaceText", "_dt1.50"),
+            ("non-string replace_text", "replace_text", 150),
+            ("unknown scope", "scope", "FileName"),
+            ("numeric enum", "formatting", "3"),
+            ("non-boolean use_regex", "use_regex", "yes")
+        })
+        {
+            var wrong = CallMcp(ToolCall(41, "apply_rename", new JsonObject
+            {
+                ["directory"] = root, ["search_text"] = "_dt1.48", [name] = value
+            })).Single();
+            AssertEqual((wrong["result"]!["isError"]?.GetValue<bool>() == true).ToString(), "True", $"MCP apply_rename rejects {label}");
+        }
+        AssertTrue(File.Exists(Path.Combine(s1, "kick_dt1.48.wav")) && File.Exists(Path.Combine(s2, "snare_dt1.48.wav")), "Rejected MCP calls leave files untouched");
+
+        var missing = CallMcp(ToolCall(42, "apply_rename", new JsonObject { ["directory"] = root })).Single();
+        AssertTrue(missing["result"]!["content"]![0]!["text"]!.GetValue<string>().Contains("search_text"), "MCP names the missing required argument");
+
+        var lenient = ParseToolText(CallMcp(ToolCall(43, "preview_rename", new JsonObject
+        {
+            ["directory"] = root, ["search_text"] = "KICK", ["replace_text"] = "kick2", ["match_case"] = "false", ["scope"] = "nameonly", ["bms_path"] = null
+        })).Single());
+        AssertEqual(lenient["modified_count"]!.GetValue<int>().ToString(), "1", "MCP still accepts boolean text, enum case and null");
+
         var applyJson = ParseToolText(CallMcp(ToolCall(5, "apply_rename", new JsonObject
         {
             ["directory"] = root,

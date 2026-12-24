@@ -239,7 +239,12 @@ public sealed class McpServer : IDisposable
         // 파일을 바꾸는 도구가 동시에 겹쳐 돌면 같은 폴더를 서로 밟을 수 있어 호출은 순서대로 실행한다.
         await _toolLock.WaitAsync(ct);
         (string text, bool isError) result;
-        try { result = await tool.ExecuteAsync(arguments, ct); }
+        try
+        {
+            result = McpArguments.FindError(tool.InputSchema, arguments) is { } problem
+                ? (problem, true)
+                : await tool.ExecuteAsync(arguments, ct);
+        }
         finally { _toolLock.Release(); }
         var (text, isError) = result;
 

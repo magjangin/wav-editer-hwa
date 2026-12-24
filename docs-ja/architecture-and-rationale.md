@@ -18,7 +18,7 @@
 | `ViewModels/RenameItemViewModel.cs` | 個別ファイル状態、状態表示色、`HasError`、`NewNameTooltip`、`TargetPath`、`MarkMovedTo`。 |
 | `Views/MainWindow.axaml` | ダーク Fluent テーマ 2 列分割レイアウト（長い韓国語ファイル名の重なり防止グリッド隔離）、ドラッグ＆ドロップ、衝突・エラーバッジおよび状態ツールチップ。 |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 サーバーと 4 つのツール（詳細: [mcp-server.md](mcp-server.md)）。 |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 配布版でも実行可能な自己テスト（113 件）と性能計測。 |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 配布版でも実行可能な自己テスト（128 件）と性能計測。 |
 
 ## 2. リネームエンジン・探索・衝突ルール
 - **2-Phase ステージング移動 (`FileRenamer.Move` / `MoveBatch`):** Windows NTFS の大文字小文字非区別衝突（`file.wav` → `FILE.wav`）、連鎖（`a → b, b → c`）、入れ替え（`a ↔ b`）を安全に処理し、第 2 段階失敗時は元の名前へ復元。

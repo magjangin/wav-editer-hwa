@@ -18,7 +18,7 @@
 | `ViewModels/RenameItemViewModel.cs` | 单个文件状态、状态显示色、`HasError`、`NewNameTooltip`、`TargetPath`、`MarkMovedTo`。 |
 | `Views/MainWindow.axaml` | 深色 Fluent 主题双栏布局（网格隔离防止长韩文文件名重叠）、拖放、冲突/错误徽章与状态提示。 |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 服务器与 4 个工具（详见 [mcp-server.md](mcp-server.md)）。 |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 在发布版中也可直接运行的自测试（113 项）与性能基准测试。 |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 在发布版中也可直接运行的自测试（128 项）与性能基准测试。 |
 
 ## 2. 重命名引擎·扫描·冲突规则
 - **2-Phase 暂存移动（`FileRenamer.Move` / `MoveBatch`）：** 安全处理 Windows NTFS 不区分大小写的冲突（`file.wav` → `FILE.wav`）、链式重命名（`a → b, b → c`）以及互换（`a ↔ b`），若第 2 阶段失败则还原为原名。
