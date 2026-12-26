@@ -13,12 +13,19 @@ namespace PowerRenameAvalonia.Views;
 public partial class MainWindow : Window
 {
     private bool _isPickerOpen;
+    private bool _isClosed;
 
     public MainWindow()
     {
         InitializeComponent();
         AddHandler(DragDrop.DropEvent, OnDrop);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _isClosed = true;
+        base.OnClosed(e);
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
@@ -32,6 +39,7 @@ public partial class MainWindow : Window
 
     private void AddItems(IEnumerable<IStorageItem>? items)
     {
+        if (_isClosed) return;
         var paths = ToLocalPaths(items);
         if (paths.Count > 0) ViewModel?.AddPaths(paths);
     }
@@ -99,6 +107,6 @@ public partial class MainWindow : Window
             });
 
             var path = ToLocalPaths(files).FirstOrDefault();
-            if (path != null) vm.DetectedBmsPath = path;
+            if (!_isClosed && path != null) vm.DetectedBmsPath = path;
         }, "BMS 선택 오류");
 }

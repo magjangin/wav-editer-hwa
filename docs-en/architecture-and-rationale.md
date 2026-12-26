@@ -18,7 +18,7 @@
 | `ViewModels/RenameItemViewModel.cs` | Per-file state, status color, `HasError`, `NewNameTooltip`, `TargetPath`, `MarkMovedTo`. |
 | `Views/MainWindow.axaml` | Dark Fluent 2-column split layout (isolated grid preventing overlap on long Korean filenames), drag & drop, conflict/error badges, and status tooltips. |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 server and 4 tools (details: [mcp-server.md](mcp-server.md)). |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | Self-contained test suite runnable even on published builds (128 tests) and performance benchmarks. |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | Self-contained test suite runnable even on published builds (140 tests) and performance benchmarks. |
 
 ## 2. Rename Engine, Traversal & Conflict Rules
 - **2-Phase Staged Move (`FileRenamer.Move` / `MoveBatch`):** Safely handles Windows NTFS case-insensitive collisions (`file.wav` → `FILE.wav`), chains (`a → b, b → c`), and swaps (`a ↔ b`), reverting to original names if phase 2 fails.

@@ -270,13 +270,20 @@ public static class McpTools
             .ToHashSet();
         foreach (var plan in plans)
         {
-            if (!movingSources.Contains(plan.NewPath) && File.Exists(plan.NewPath))
+            if (!movingSources.Contains(plan.NewPath) && (File.Exists(plan.NewPath) || Directory.Exists(plan.NewPath)))
                 conflicts.Add(plan);
         }
 
         string? bmsPath = GetString(args, "bms_path");
-        if (string.IsNullOrEmpty(bmsPath) || !File.Exists(bmsPath))
+        if (!string.IsNullOrWhiteSpace(bmsPath))
+        {
+            if (!File.Exists(bmsPath))
+                return Fail($"지정한 BMS 파일을 찾을 수 없습니다: {bmsPath}");
+        }
+        else
+        {
             bmsPath = BmsSyncService.DetectBmsFile([dir]);
+        }
 
         var result = new JsonObject
         {

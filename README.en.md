@@ -58,7 +58,7 @@ dotnet run
 # Strict build with no warnings
 dotnet build -warnaserror
 
-# Built-in integrity tests (engine + batch move + BMS sync + GUI flow + MCP E2E, 128 tests)
+# Built-in integrity tests (engine + batch move + BMS sync + GUI flow + MCP E2E, 140 tests)
 dotnet run -- --test
 
 # Performance measurement with many WAVs (2,000 by default)

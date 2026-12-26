@@ -177,7 +177,7 @@ public partial class MainViewModel
                 undoPlans.Add(new RenamedPath(r.NewPath, r.OldPath, r.IsDirectory));
             }
 
-            var (restored, failCount) = await Task.Run(() =>
+            var (restored, failCount, bmsRestored, bmsRestoreError) = await Task.Run(() =>
             {
                 var batchResults = FileRenamer.MoveBatch(undoPlans);
                 var ok = new List<RenamedPath>(batchResults.Count);
@@ -195,13 +195,26 @@ public partial class MainViewModel
                     }
                 }
 
-                // BMS는 동기화 직전의 원본 바이트로 복구 (인코딩·BOM 보존)
+                // BMS는 동기화 직전의 원본 바이트로 원자적 복구 (인코딩·BOM 보존, 중간 실패 시 손상 방지)
+                bool restoredBms = false;
+                string? restoreErr = null;
                 if (entry.BmsPath != null && entry.BmsBackup != null && File.Exists(entry.BmsPath))
                 {
-                    try { File.WriteAllBytes(entry.BmsPath, entry.BmsBackup); } catch { /* 상태 메시지로 충분 */ }
+                    string tempPath = entry.BmsPath + ".tmp";
+                    try
+                    {
+                        File.WriteAllBytes(tempPath, entry.BmsBackup);
+                        File.Move(tempPath, entry.BmsPath, overwrite: true);
+                        restoredBms = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        try { File.Delete(tempPath); } catch { /* 정리 실패는 무시 */ }
+                        restoreErr = ex.Message;
+                    }
                 }
 
-                return (ok, failed);
+                return (ok, failed, restoredBms, restoreErr);
             });
 
             // 폴더 복구는 하위 항목 경로를 연쇄적으로 바꾸므로 그때는 매번 직접 찾고,
@@ -224,8 +237,10 @@ public partial class MainViewModel
                 }
             }
 
-            string bmsMsg = entry.BmsBackup != null ? " 및 BMS 파일" : "";
-            StatusMessage = $"실행 취소 완료: {restored.Count}개 파일{bmsMsg} 복구됨" + (failCount > 0 ? $", {failCount}개 실패" : "");
+            string bmsMsg = bmsRestored ? " 및 BMS 파일" : "";
+            StatusMessage = $"실행 취소 완료: {restored.Count}개 파일{bmsMsg} 복구됨"
+                + (failCount > 0 ? $", {failCount}개 실패" : "")
+                + (bmsRestoreError != null ? $" [BMS 복구 실패: {bmsRestoreError}]" : "");
             RefreshPreview();
         }
         finally

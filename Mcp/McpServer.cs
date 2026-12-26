@@ -66,7 +66,10 @@ public sealed class McpServer : IDisposable
 
         while (!ct.IsCancellationRequested)
         {
-            string? line = await reader.ReadLineAsync(ct);
+            string? line;
+            try { line = await reader.ReadLineAsync(ct); }
+            catch (OperationCanceledException) { break; }
+
             if (line == null) break;
             if (string.IsNullOrWhiteSpace(line)) continue;
 

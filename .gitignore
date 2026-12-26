@@ -14,3 +14,12 @@ Publish/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Runtime logs, temp/rename-aside files, and secrets
+crash.log
+*.old
+.env
+.env.*
+*.pem
+*.key
+*.pfx

@@ -92,6 +92,10 @@ public static class SelfTests
         AssertTrue(errReservedSpace != null, "Reserved device name with trailing space before dot (CON .wav) is rejected");
         RenameEngine.Transform("a.wav", false, new RenameOptions("a.wav", "nul.txt"), out var errReservedExt);
         AssertTrue(errReservedExt != null, "Reserved device name with custom extension (nul.txt) is rejected");
+        RenameEngine.Transform("a.wav", false, new RenameOptions("a", "CONIN$"), out var errConIn);
+        AssertTrue(errConIn != null, "Reserved device name (CONIN$.wav) is rejected");
+        RenameEngine.Transform("a.wav", false, new RenameOptions("a", "conout$"), out var errConOut);
+        AssertTrue(errConOut != null, "Reserved device name (conout$.wav) is rejected");
         RenameEngine.Transform("a.wav", false, new RenameOptions("a.wav", "a.wav."), out var errDot);
         AssertTrue(errDot != null, "Trailing dot is rejected");
         RenameEngine.Transform("a b.wav", false, new RenameOptions("b.wav", " "), out var errSpace);
@@ -206,6 +210,21 @@ public static class SelfTests
 
         BmsSyncService.SyncBmsFile(bms, [new RenamedPath(Path.Combine(dir, "chart2", "a.wav"), Path.Combine(dir, "chart2", "b.wav"))], out _);
         AssertEqual(File.ReadAllText(bms), "#WAV01 2\\b.wav\n", "Sibling prefix folder handled by filename match only");
+
+        // 이름이 ".."로 시작하는 실제 하위 폴더(..hidden)는 외부 경로로 오판하면 안 된다.
+        string dotHidden = Path.Combine(chartDir, "..hidden");
+        Directory.CreateDirectory(dotHidden);
+        string otherSub = Path.Combine(chartDir, "other");
+        Directory.CreateDirectory(otherSub);
+        File.WriteAllBytes(Path.Combine(otherSub, "same.wav"), [1]);
+        File.WriteAllBytes(Path.Combine(dotHidden, "same_new.wav"), [2]);
+        string dotBms = Path.Combine(chartDir, "dot.bms");
+        File.WriteAllText(dotBms, "#WAV01 ..hidden\\same.wav\n#WAV02 other\\same.wav\n");
+
+        int dotSynced = BmsSyncService.SyncBmsFile(dotBms, [new RenamedPath(Path.Combine(dotHidden, "same.wav"), Path.Combine(dotHidden, "same_new.wav"))], out _);
+        AssertEqual(dotSynced.ToString(), "1", "Child folder starting with '..' matched by relative path only");
+        AssertTrue(File.ReadAllText(dotBms).Contains("#WAV01 ..hidden\\same_new.wav") && File.ReadAllText(dotBms).Contains("#WAV02 other\\same.wav"),
+            "Child folder starting with '..' does not affect sibling folder");
     }
 
     private static void TestBmsSameFileNameInDifferentSceneFolders(string dir)
@@ -395,6 +414,13 @@ public static class SelfTests
         AssertEqual(vm.OriginalCount.ToString(), "1", "RemoveNonWavFiles leaves only wav");
         AssertEqual(vm.AllItems[0].OriginalName, "a.wav", "Remaining item is wav");
 
+        // 회귀 방지: 제거할 비-WAV 항목이 없을 때도 체크박스 이벤트 구독이 유지되어야 한다.
+        vm.RemoveNonWavFiles();
+        vm.AllItems[0].IsSelected = false;
+        AssertTrue(!vm.IsAllSelected, "Selection tracking survives no-op RemoveNonWavFiles");
+        vm.AllItems[0].IsSelected = true;
+        AssertTrue(vm.IsAllSelected, "Reselection updates IsAllSelected after no-op RemoveNonWavFiles");
+
         vm.ClearAll();
         AssertEqual(vm.OriginalCount.ToString(), "0", "ClearAll empties AllItems");
         AssertEqual(vm.DisplayItems.Count.ToString(), "0", "ClearAll empties DisplayItems");
@@ -561,6 +587,39 @@ public static class SelfTests
         })).Single());
         AssertEqual(syncJson["synced_lines"]!.GetValue<int>().ToString(), "1", "MCP sync_bms_chart updates 1 relative line");
         AssertTrue(File.ReadAllText(bms).Contains("#WAV02 2번 씬\\snare_final.wav"), "MCP sync_bms_chart persisted relative path change");
+
+        // 존재하지 않는 bms_path를 명시하면 다른 BMS로 조용히 대체하지 않고 오류를 돌려줘야 한다.
+        var badBms = CallMcp(ToolCall(60, "apply_rename", new JsonObject
+        {
+            ["directory"] = root,
+            ["search_text"] = "_dt1.50",
+            ["replace_text"] = "_dt1.60",
+            ["bms_path"] = Path.Combine(root, "does_not_exist.bms")
+        })).Single();
+        AssertEqual((badBms["result"]!["isError"]?.GetValue<bool>() == true).ToString(), "True", "MCP rejects nonexistent explicit bms_path");
+        AssertTrue(File.Exists(Path.Combine(s1, "kick_dt1.50.wav")), "Rejected nonexistent bms_path leaves files untouched");
+
+        // 대상 경로에 같은 이름의 폴더가 이미 있어도 미리보기에서 충돌로 감지해야 한다.
+        string dirCollision = Path.Combine(s1, "kick_dir_collision.wav");
+        Directory.CreateDirectory(dirCollision);
+        var dirConflictJson = ParseToolText(CallMcp(ToolCall(61, "preview_rename", new JsonObject
+        {
+            ["directory"] = s1,
+            ["search_text"] = "kick_dt1.50",
+            ["replace_text"] = "kick_dir_collision"
+        })).Single());
+        AssertEqual(dirConflictJson["conflict_count"]?.GetValue<int>().ToString() ?? "0", "1", "MCP preview detects conflict with existing directory");
+        Directory.Delete(dirCollision);
+
+        // RunAsync는 취소 토큰이 발동해도 예외 없이 정상 종료해야 한다.
+        using (var cts = new System.Threading.CancellationTokenSource())
+        {
+            cts.Cancel();
+            using var cancelIn = new MemoryStream();
+            using var cancelOut = new MemoryStream();
+            using var cancelServer = new McpServer(cancelIn, cancelOut, TextWriter.Null);
+            AssertEqual(cancelServer.RunAsync(cts.Token).GetAwaiter().GetResult().ToString(), "0", "McpServer exits cleanly on cancellation");
+        }
     }
 
     private static void WithTempDir(Action<string> test)

@@ -58,7 +58,7 @@ dotnet run
 # 无警告的严格构建
 dotnet build -warnaserror
 
-# 自带完整性测试（引擎 + 批量移动 + BMS 同步 + GUI 流程 + MCP E2E，共 128 项）
+# 自带完整性测试（引擎 + 批量移动 + BMS 同步 + GUI 流程 + MCP E2E，共 140 项）
 dotnet run -- --test
 
 # 大量 WAV 的性能测量（默认 2,000 个）

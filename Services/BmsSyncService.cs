@@ -195,16 +195,14 @@ public static class BmsSyncService
             string newFull = Path.GetFullPath(newPath);
             string oldRel = Path.GetRelativePath(bmsDir, oldFull);
 
-            // BMS 폴더 하위인지 경로 경계 기준으로 판정 ("C:\foo"가 "C:\foobar"를 포함한다고 보지 않음)
-            bool isUnderBmsDir = !oldRel.StartsWith("..", StringComparison.Ordinal)
-                                 && !Path.IsPathRooted(oldRel)
-                                 && oldRel != ".";
+            // BMS 폴더 하위인지 경로 경계 기준으로 판정 ("C:\foo"가 "C:\foobar"를 포함하거나 "..hidden"을 외부로 오판하지 않음)
+            bool isUnderBmsDir = !IsOutsideBaseDir(oldRel) && oldRel != ".";
 
             if (isDirectory)
             {
                 if (!isUnderBmsDir) continue;
                 string newRel = Path.GetRelativePath(bmsDir, newFull);
-                if (newRel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(newRel)) continue;
+                if (IsOutsideBaseDir(newRel)) continue;
 
                 string oldClean = Path.TrimEndingDirectorySeparator(oldRel).Replace('\\', '/');
                 string newLeaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(newFull));
@@ -234,8 +232,7 @@ public static class BmsSyncService
 
             if (!isUnderBmsDir) continue;
             string fileNewRel = Path.GetRelativePath(bmsDir, newFull);
-            if (fileNewRel.StartsWith("..", StringComparison.Ordinal)
-                || Path.IsPathRooted(fileNewRel)
+            if (IsOutsideBaseDir(fileNewRel)
                 || string.Equals(oldRel, fileNewRel, StringComparison.Ordinal))
                 continue;
 
@@ -245,6 +242,12 @@ public static class BmsSyncService
 
         return (nameMap, relativeMap, dirLeafMap, bmsDir);
     }
+
+    private static bool IsOutsideBaseDir(string relativePath)
+        => Path.IsPathRooted(relativePath)
+           || relativePath == ".."
+           || relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+           || relativePath.StartsWith($"..{Path.AltDirectorySeparatorChar}", StringComparison.Ordinal);
 
     private static string RewriteDirectorySegments(string wavPath, Dictionary<string, string> dirLeafMap, out bool dirChanged)
     {

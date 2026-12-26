@@ -171,7 +171,6 @@ public partial class MainViewModel
 
         foreach (var item in AllItems)
         {
-            item.PropertyChanged -= OnItemPropertyChanged;
             if (item.IsWavFile)
                 wavItems.Add(item);
             else
@@ -183,6 +182,10 @@ public partial class MainViewModel
             StatusMessage = "제거할 비-WAV 항목이 없습니다.";
             return;
         }
+
+        // 실제로 제거할 항목이 있을 때만 기존 구독을 해제한다 (조기 반환 시 체크박스 이벤트가 끊기는 회귀 방지).
+        foreach (var item in AllItems)
+            item.PropertyChanged -= OnItemPropertyChanged;
 
         RunBatch(() =>
         {
