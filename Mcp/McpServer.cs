@@ -160,7 +160,7 @@ public sealed class McpServer : IDisposable
         }
         finally
         {
-            _inflight.TryRemove(idKey, out _);
+            _inflight.TryRemove(new KeyValuePair<string, CancellationTokenSource>(idKey, cts));
             cts.Dispose();
         }
     }
