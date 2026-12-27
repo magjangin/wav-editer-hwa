@@ -611,6 +611,20 @@ public static class SelfTests
         AssertEqual(dirConflictJson["conflict_count"]?.GetValue<int>().ToString() ?? "0", "1", "MCP preview detects conflict with existing directory");
         Directory.Delete(dirCollision);
 
+        // 상대 경로는 서버가 켜진 폴더 기준이라 엉뚱한 파일을 바꿀 수 있어 네 도구 모두 거절한다.
+        foreach (var (tool, arguments) in new (string, JsonObject)[]
+        {
+            ("scan_wav_assets", new JsonObject { ["directory"] = ".." }),
+            ("preview_rename", new JsonObject { ["directory"] = ".", ["search_text"] = "a" }),
+            ("apply_rename", new JsonObject { ["directory"] = ".", ["search_text"] = "없는글자", ["replace_text"] = "b" }),
+            ("sync_bms_chart", new JsonObject { ["bms_path"] = "chart.bms", ["replacements"] = new JsonObject { ["a.wav"] = "b.wav" } })
+        })
+        {
+            var relative = CallMcp(ToolCall(62, tool, arguments)).Single()["result"]!;
+            AssertTrue(relative["isError"]?.GetValue<bool>() == true
+                && relative["content"]![0]!["text"]!.GetValue<string>().Contains("전체 경로"), $"MCP {tool} rejects relative path");
+        }
+
         // RunAsync는 취소 토큰이 발동해도 예외 없이 정상 종료해야 한다.
         using (var cts = new System.Threading.CancellationTokenSource())
         {

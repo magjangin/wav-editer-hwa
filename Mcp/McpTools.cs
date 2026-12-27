@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -26,7 +27,7 @@ public static class McpTools
                   "properties": {
                     "directory": {
                       "type": "string",
-                      "description": "스캔할 대상 루트 디렉토리 경로 (예: H:\\muse dash hwa\\hwa\\꺾어)"
+                      "description": "스캔할 대상 루트 디렉토리의 전체 경로 (예: H:\\muse dash hwa\\hwa\\꺾어)"
                     }
                   },
                   "required": ["directory"]
@@ -40,7 +41,7 @@ public static class McpTools
                 {
                   "type": "object",
                   "properties": {
-                    "directory": { "type": "string", "description": "대상 디렉토리 경로" },
+                    "directory": { "type": "string", "description": "대상 디렉토리의 전체 경로 (상대 경로는 거절)" },
                     "search_text": { "type": "string", "description": "검색할 텍스트 또는 정규식 패턴" },
                     "replace_text": { "type": "string", "description": "대체할 텍스트 (정규식 그룹 $1, $2 사용 가능)" },
                     "use_regex": { "type": "boolean", "description": "정규식 사용 여부 (기본값: false)" },
@@ -70,7 +71,7 @@ public static class McpTools
                 {
                   "type": "object",
                   "properties": {
-                    "directory": { "type": "string", "description": "대상 디렉토리 경로" },
+                    "directory": { "type": "string", "description": "대상 디렉토리의 전체 경로 (상대 경로는 거절)" },
                     "search_text": { "type": "string", "description": "검색할 텍스트 또는 정규식 패턴" },
                     "replace_text": { "type": "string", "description": "대체할 텍스트 (정규식 그룹 $1, $2 사용 가능)" },
                     "use_regex": { "type": "boolean", "description": "정규식 사용 여부 (기본값: false)" },
@@ -101,7 +102,7 @@ public static class McpTools
                 {
                   "type": "object",
                   "properties": {
-                    "bms_path": { "type": "string", "description": "대상 BMS 파일 경로" },
+                    "bms_path": { "type": "string", "description": "대상 BMS 파일의 전체 경로 (상대 경로는 거절)" },
                     "replacements": {
                       "type": "object",
                       "description": "치환할 원본 파일명과 새 파일명의 키-값 쌍 (예: {\"old_dt1.wav\": \"new_dt1.wav\"})"
@@ -147,27 +148,39 @@ public static class McpTools
     private static JsonArray ToJsonArray(IEnumerable<string> values)
         => new(values.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray());
 
-    private static string[] FindTargetFiles(string dir, bool onlyWav)
-    {
-        if (!onlyWav)
-            return Directory.GetFiles(dir, "*", FileScanner.Options(true));
+    /// <summary>
+    /// 전체 경로가 아니면 안내 문구를, 맞으면 null을 돌려준다. 상대 경로는 서버가 켜진 폴더 기준이라
+    /// <c>apply_rename</c>에 <c>.</c>이나 <c>..</c>를 주면 엉뚱한 폴더 전체의 파일 이름이 바뀐다.
+    /// </summary>
+    private static string? RelativePathProblem(string name, string path)
+        => string.IsNullOrWhiteSpace(path) || Path.IsPathFullyQualified(path)
+            ? null
+            : $"{name}에는 드라이브부터 시작하는 전체 경로를 적어 주세요(상대 경로는 받지 않습니다): {path}";
 
-        var result = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(dir, "*.wav", FileScanner.Options(true)))
+    private static string[] FindTargetFiles(string dir, bool onlyWav, CancellationToken ct)
+    {
+        // WAV가 하나도 없는 큰 폴더에서도 취소되도록, 맞는 파일이 아니라 항목을 볼 때마다 확인한다.
+        var files = new FileSystemEnumerable<string>(dir, (ref FileSystemEntry entry) => entry.ToSpecifiedFullPath(), FileScanner.Options(true))
         {
-            if (Path.GetExtension(file.AsSpan()).Equals(".wav", StringComparison.OrdinalIgnoreCase))
-                result.Add(file);
-        }
-        return [.. result];
+            ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                return !entry.IsDirectory
+                    && (!onlyWav || Path.GetExtension(entry.FileName).Equals(".wav", StringComparison.OrdinalIgnoreCase));
+            }
+        };
+        return [.. files];
     }
 
     private static Task<(string text, bool isError)> HandleScanWavAssetsAsync(JsonObject args, CancellationToken ct)
     {
         string dir = GetString(args, "directory") ?? string.Empty;
+        if (RelativePathProblem("directory", dir) is { } dirProblem)
+            return Fail(dirProblem);
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
             return Fail($"디렉토리를 찾을 수 없습니다: {dir}");
 
-        var wavFiles = FindTargetFiles(dir, onlyWav: true);
+        var wavFiles = FindTargetFiles(dir, onlyWav: true, ct);
         string? bmsFile = BmsSyncService.DetectBmsFile([dir]);
 
         var report = new JsonObject
@@ -227,6 +240,8 @@ public static class McpTools
     private static Task<(string text, bool isError)> ExecuteRenameOperation(JsonObject args, bool applyToDisk, CancellationToken ct)
     {
         string dir = GetString(args, "directory") ?? string.Empty;
+        if (RelativePathProblem("directory", dir) is { } dirProblem)
+            return Fail(dirProblem);
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
             return Fail($"디렉토리를 찾을 수 없습니다: {dir}");
 
@@ -246,7 +261,7 @@ public static class McpTools
         if (engine.Error != null)
             return Fail($"변환 오류: {engine.Error}");
 
-        var files = FindTargetFiles(dir, onlyWav);
+        var files = FindTargetFiles(dir, onlyWav, ct);
         var plans = new List<PlannedRename>();
         foreach (var file in files)
         {
@@ -277,6 +292,8 @@ public static class McpTools
         string? bmsPath = GetString(args, "bms_path");
         if (!string.IsNullOrWhiteSpace(bmsPath))
         {
+            if (RelativePathProblem("bms_path", bmsPath) is { } bmsProblem)
+                return Fail(bmsProblem);
             if (!File.Exists(bmsPath))
                 return Fail($"지정한 BMS 파일을 찾을 수 없습니다: {bmsPath}");
         }
@@ -355,6 +372,8 @@ public static class McpTools
     private static Task<(string text, bool isError)> HandleSyncBmsChartAsync(JsonObject args, CancellationToken ct)
     {
         string bmsPath = GetString(args, "bms_path") ?? string.Empty;
+        if (RelativePathProblem("bms_path", bmsPath) is { } bmsProblem)
+            return Fail(bmsProblem);
         if (string.IsNullOrWhiteSpace(bmsPath) || !File.Exists(bmsPath))
             return Fail($"BMS 파일을 찾을 수 없습니다: {bmsPath}");
 
