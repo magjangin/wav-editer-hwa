@@ -16,7 +16,7 @@
 | `ViewModels/RenameItemViewModel.cs` | 개별 파일 상태, 상태 표시 색상, `HasError`, `NewNameTooltip`, `TargetPath`, `MarkMovedTo`. |
 | `Views/MainWindow.axaml` | 다크 Fluent 테마 2열 분할 레이아웃(긴 한국어 파일명 겹침 방지 그리드 격리), 드래그 앤 드롭, 충돌·오류 배지 및 상태 툴팁. |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 서버와 4개 도구 (상세: `docs/mcp-server.md`). |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 배포본에서도 실행 가능한 자체 테스트(148개)와 성능 측정. |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 배포본에서도 실행 가능한 자체 테스트(153개)와 성능 측정. |
 
 ## 2. 리네임 엔진·탐색·충돌 규칙
 - **2-Phase 스테이징 이동 (`FileRenamer.Move` / `MoveBatch`):** Windows NTFS 대소문자 미구분 충돌(`file.wav` → `FILE.wav`), 연쇄(`a → b, b → c`), 맞교환(`a ↔ b`)을 안전하게 처리하며 2단계 실패 시 원래 이름으로 원복.
@@ -31,6 +31,7 @@
 - **바이트 단위 보존:** 원본 BOM 유무·줄바꿈(LF/CRLF)·`#WAV` 뒤 구분 공백(탭 포함)을 유지하고 경로 부분만 치환. UTF-8이 아니면 시스템 ANSI 코드 페이지(한국어 Windows=CP949)로 읽되, 재인코딩 결과가 원본 바이트와 다르면 수정하지 않고 오류 반환(Shift-JIS 차트 손상 방지).
 - **동명 파일 오매칭 방지 & 폴더 세그먼트 동기화:** 상대경로 매칭을 우선하고 폴더 리네임 시 구분자를 유지하며 경로 세그먼트를 갱신한다. 서로 다른 폴더의 동명 파일이 각기 다른 이름으로 바뀌면 `nameMap`에서 제외하고, 파일명 폴백 시에도 해당 상대경로 파일이 디스크에 그대로 남아 있으면 건너뛴다.
 - **자동 감지 (`DetectBmsFile`):** v1.1.1부터 폴더 안에서 **이름순(대소문자 무시)** 첫 `.bms`를 고른다(v1.1.0 이전엔 파일 시스템 순서). 접근 불가 상위 폴더는 "BMS 없음"으로 처리. 폴더에 `.bms`가 여러 개(`hwa.bms`/`hwa2.bms`) 있으면 GUI 선택 버튼 또는 MCP `bms_path`로 명시 지정한다.
+- **같은 폴더 채보를 함께 갱신 (`FilesBeside`·`SyncBmsFiles`, v1.1.11):** 난이도별 채보(`hwa.bms`·`hwa2.bms`)는 효과음을 함께 쓴다. 전에는 감지한 하나만 고쳐 나머지 채보가 사라진 파일 이름을 가리켰다. 이제 GUI와, `bms_path`를 생략한 MCP는 같은 폴더의 `.bms`를 모두 맞추고 실행 취소도 모두 되돌린다. `bms_path`를 적으면 그 파일만 고친다.
 - **백업·원자 저장·실행 취소:**
   - `.bak` 백업은 **실제로 바뀐 행이 있을 때만** 생성(변경 없는 호출이 직전 백업을 덮어쓰지 않도록).
   - 같은 BMS를 연속 동기화하면 `.bak`은 **직전 동기화 이전** 상태로 덮어써진다(최초 원본 보존 아님 — 필요 시 첫 동기화 직후 별도 복사).

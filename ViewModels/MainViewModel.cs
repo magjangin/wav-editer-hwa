@@ -94,7 +94,7 @@ public partial class MainViewModel : ViewModelBase
     private int _renamedCount;
     private int _wavFileCount;
 
-    private sealed record UndoEntry(List<RenamedPath> Files, string? BmsPath, byte[]? BmsBackup);
+    private sealed record UndoEntry(List<RenamedPath> Files, List<BmsBackup> BmsFiles);
 
     public int OriginalCount => _originalCount;
     public int RenamedCount => _renamedCount;

@@ -284,6 +284,10 @@ public static class SelfTests
         File.WriteAllBytes(Path.Combine(scene, "000201_하트_dt1.48.wav"), [1]);
         File.WriteAllBytes(Path.Combine(scene, "000202_하트_dt1.48.wav"), [2]);
         string bms = Path.Combine(root, "hwa2.bms");
+        // 난이도별 채보가 효과음을 함께 쓰는 폴더: 이름순으로 뒤에 오는 채보도 함께 맞아야 한다.
+        string hard = Path.Combine(root, "hwa3.bms");
+        File.WriteAllText(hard, "#WAV0A 1번 씬 wav폴더/000202_하트_dt1.48.wav\r\n", new UTF8Encoding(false));
+        byte[] hardBytes = File.ReadAllBytes(hard);
         string original = "#TITLE t\n#WAV01 1번 씬 wav폴더\\000201_하트_dt1.48.wav\n#WAV02 1번 씬 wav폴더\\000202_하트_dt1.48.wav\n";
         File.WriteAllText(bms, original, new UTF8Encoding(true));
         byte[] originalBytes = File.ReadAllBytes(bms);
@@ -302,10 +306,13 @@ public static class SelfTests
         // 회귀 방지: 이전 구현은 적용 직후 OriginalName을 덮어써 BMS 동기화가 0행이었다.
         AssertTrue(after.Contains("000201_하트_dt1.50.wav") && after.Contains("000202_하트_dt1.50.wav"),
             "GUI apply syncs BMS #WAV lines for successful renames");
+        AssertTrue(File.ReadAllText(hard).Contains("#WAV0A 1번 씬 wav폴더/000202_하트_dt1.50.wav"), "GUI apply also syncs the other chart in the folder");
+        AssertTrue(vm.StatusMessage.Contains("채보 2개, 3개 행"), "GUI status counts both charts");
 
         vm.UndoRenameAsync().GetAwaiter().GetResult();
         AssertTrue(File.Exists(Path.Combine(scene, "000201_하트_dt1.48.wav")), "Undo restores file name");
         AssertTrue(File.ReadAllBytes(bms).AsSpan().SequenceEqual(originalBytes), "Undo restores BMS bytes exactly (BOM kept)");
+        AssertTrue(File.ReadAllBytes(hard).AsSpan().SequenceEqual(hardBytes), "Undo restores the other chart too");
         AssertEqual(vm.AllItems[0].OriginalName.Contains("dt1.48").ToString(), "True", "Undo updates list item names");
     }
 
@@ -570,6 +577,9 @@ public static class SelfTests
         })).Single());
         AssertEqual(lenient["modified_count"]!.GetValue<int>().ToString(), "1", "MCP still accepts boolean text, enum case and null");
 
+        // 경로를 고르지 않으면 같은 폴더의 다른 난이도 채보도 함께 맞춘다.
+        string otherChart = Path.Combine(Path.GetDirectoryName(bms)!, "zz_hard.bms");
+        File.WriteAllText(otherChart, "#WAV0A 1번 씬\\kick_dt1.48.wav\n", new UTF8Encoding(false));
         var applyJson = ParseToolText(CallMcp(ToolCall(5, "apply_rename", new JsonObject
         {
             ["directory"] = root,
@@ -577,7 +587,10 @@ public static class SelfTests
             ["replace_text"] = "_dt1.50"
         })).Single());
         AssertEqual(applyJson["success_count"]!.GetValue<int>().ToString(), "2", "MCP apply_rename renames 2 files");
-        AssertEqual(applyJson["bms_synced_lines"]!.GetValue<int>().ToString(), "2", "MCP apply_rename syncs 2 BMS lines");
+        AssertEqual(applyJson["bms_synced_lines"]!.GetValue<int>().ToString(), "3", "MCP apply_rename syncs 3 lines across 2 charts");
+        AssertEqual(applyJson["bms_synced_files"]!.AsArray().Count.ToString(), "2", "MCP apply_rename lists both synced charts");
+        AssertTrue(File.ReadAllText(otherChart).Contains("kick_dt1.50.wav"), "MCP apply_rename keeps the other chart in sync");
+        File.Delete(otherChart);
         AssertTrue(File.Exists(Path.Combine(s1, "kick_dt1.50.wav")), "MCP apply_rename created renamed file");
 
         var syncJson = ParseToolText(CallMcp(ToolCall(6, "sync_bms_chart", new JsonObject

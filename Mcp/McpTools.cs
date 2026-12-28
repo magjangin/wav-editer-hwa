@@ -58,7 +58,7 @@ public static class McpTools
                       "description": "텍스트 서식 변환 (기본값: None)"
                     },
                     "only_wav": { "type": "boolean", "description": "WAV 파일만 필터링하여 대상 지정 (기본값: true)" },
-                    "bms_path": { "type": "string", "description": "연동할 BMS 차트 파일 경로 (생략 시 자동 감지)" }
+                    "bms_path": { "type": "string", "description": "연동할 BMS 차트 파일 경로 (생략하면 자동 감지하고, 같은 폴더의 .bms를 모두 맞춤. 적으면 그 파일만 고침)" }
                   },
                   "required": ["directory", "search_text"]
                 }
@@ -89,7 +89,7 @@ public static class McpTools
                     },
                     "only_wav": { "type": "boolean", "description": "WAV 파일만 필터링하여 대상 지정 (기본값: true)" },
                     "sync_bms": { "type": "boolean", "description": "BMS 차트 #WAV 정의 동기화 여부 (기본값: true)" },
-                    "bms_path": { "type": "string", "description": "연동할 BMS 차트 파일 경로 (생략 시 자동 감지)" }
+                    "bms_path": { "type": "string", "description": "연동할 BMS 차트 파일 경로 (생략하면 자동 감지하고, 같은 폴더의 .bms를 모두 맞춤. 적으면 그 파일만 고침)" }
                   },
                   "required": ["directory", "search_text"]
                 }
@@ -290,8 +290,10 @@ public static class McpTools
         }
 
         string? bmsPath = GetString(args, "bms_path");
+        bool chosenBms = false;
         if (!string.IsNullOrWhiteSpace(bmsPath))
         {
+            chosenBms = true;
             if (RelativePathProblem("bms_path", bmsPath) is { } bmsProblem)
                 return Fail(bmsProblem);
             if (!File.Exists(bmsPath))
@@ -310,6 +312,11 @@ public static class McpTools
             ["detected_bms_path"] = bmsPath ?? "None",
             ["applied_to_disk"] = applyToDisk
         };
+
+        // 경로를 직접 고르지 않았으면 같은 폴더의 난이도별 채보를 모두 맞춘다.
+        List<string> bmsFiles = bmsPath == null ? [] : chosenBms ? [bmsPath] : BmsSyncService.FilesBeside(bmsPath);
+        if (bmsFiles.Count > 1)
+            result["detected_bms_files"] = ToJsonArray(bmsFiles.Select(f => Path.GetFileName(f)));
 
         if (plans.Count > 0)
         {
@@ -359,9 +366,12 @@ public static class McpTools
             result["errors"] = ToJsonArray(errors.Take(ErrorSampleLimit));
 
         // BMS 동기화: 디스크에서 실제로 성공한 변경만 반영 (실패 항목이 BMS에 들어가 경로가 깨지는 것 방지)
-        if (syncBms && bmsPath != null && succeeded.Count > 0)
+        if (syncBms && bmsFiles.Count > 0 && succeeded.Count > 0)
         {
-            result["bms_synced_lines"] = BmsSyncService.SyncBmsFile(bmsPath, succeeded, out var bmsErr);
+            var (lines, changed) = BmsSyncService.SyncBmsFiles(bmsFiles, succeeded, out var bmsErr);
+            result["bms_synced_lines"] = lines;
+            if (bmsFiles.Count > 1)
+                result["bms_synced_files"] = ToJsonArray(changed.Select(c => $"{Path.GetFileName(c.Path)}: {c.Lines}행"));
             if (bmsErr != null)
                 result["bms_error"] = bmsErr;
         }
