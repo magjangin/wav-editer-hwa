@@ -59,18 +59,13 @@ public partial class MainViewModel
                 batchInput.Add(new RenamedPath(p.OldPath, p.NewPath, p.IsDirectory));
 
             // 디스크 I/O는 UI 스레드 밖에서 수행한다 (수천 개 WAV에서 창이 멈추지 않도록).
-            var (results, bmsBackup, bmsSyncCount, bmsError) = await Task.Run(() =>
+            var (results, bmsChanged, bmsSyncCount, bmsError) = await Task.Run(() =>
             {
-                byte[]? backup = null;
-                if (bmsPath != null)
-                {
-                    try { backup = File.ReadAllBytes(bmsPath); } catch { /* 실행 취소 시 BMS 복구만 생략 */ }
-                }
-
                 var batchResults = FileRenamer.MoveBatch(batchInput);
 
                 // BMS에는 디스크에서 실제로 성공한 변경만 반영한다.
                 int synced = 0;
+                List<BmsBackup> changed = [];
                 string? syncError = null;
                 var succeeded = new List<RenamedPath>(batchResults.Count);
                 foreach (var r in batchResults)
@@ -79,10 +74,11 @@ public partial class MainViewModel
                 }
                 if (bmsPath != null && succeeded.Count > 0)
                 {
-                    synced = BmsSyncService.SyncBmsFile(bmsPath, succeeded, out syncError);
+                    // 같은 폴더의 난이도별 채보가 효과음을 함께 쓰므로 모두 맞춘다.
+                    (synced, changed) = BmsSyncService.SyncBmsFiles(BmsSyncService.FilesBeside(bmsPath), succeeded, out syncError);
                 }
 
-                return (batchResults, backup, synced, syncError);
+                return (batchResults, changed, synced, syncError);
             });
 
             var history = new List<RenamedPath>();
@@ -105,7 +101,7 @@ public partial class MainViewModel
 
             if (history.Count > 0)
             {
-                _undoHistory.Push(new UndoEntry(history, bmsPath, bmsSyncCount > 0 ? bmsBackup : null));
+                _undoHistory.Push(new UndoEntry(history, bmsChanged));
                 OnPropertyChanged(nameof(CanUndo));
             }
 
@@ -118,7 +114,7 @@ public partial class MainViewModel
                 plan.Item.StatusMessage = error;
             }
 
-            string bmsMsg = bmsPath != null ? $" (BMS 동기화: {bmsSyncCount}개 행 갱신)" : "";
+            string bmsMsg = bmsPath != null ? $" (BMS 동기화: {(bmsChanged.Count > 1 ? $"채보 {bmsChanged.Count}개, " : "")}{bmsSyncCount}개 행 갱신)" : "";
             StatusMessage = $"완료: {history.Count}개 변경 성공{bmsMsg}"
                 + (failures.Count > 0 ? $", {failures.Count}개 실패 (첫 오류: {failures[0].Error})" : "")
                 + (bmsError != null ? $" [BMS 오류: {bmsError}]" : "");
@@ -198,13 +194,14 @@ public partial class MainViewModel
                 // BMS는 동기화 직전의 원본 바이트로 원자적 복구 (인코딩·BOM 보존, 중간 실패 시 손상 방지)
                 bool restoredBms = false;
                 string? restoreErr = null;
-                if (entry.BmsPath != null && entry.BmsBackup != null && File.Exists(entry.BmsPath))
+                foreach (var bms in entry.BmsFiles)
                 {
-                    string tempPath = entry.BmsPath + ".tmp";
+                    if (!File.Exists(bms.Path)) continue;
+                    string tempPath = bms.Path + ".tmp";
                     try
                     {
-                        File.WriteAllBytes(tempPath, entry.BmsBackup);
-                        File.Move(tempPath, entry.BmsPath, overwrite: true);
+                        File.WriteAllBytes(tempPath, bms.Original);
+                        File.Move(tempPath, bms.Path, overwrite: true);
                         restoredBms = true;
                     }
                     catch (Exception ex)

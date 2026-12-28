@@ -9,6 +9,9 @@ using PowerRenameAvalonia.Models;
 
 namespace PowerRenameAvalonia.Services;
 
+/// <summary>갱신한 BMS 하나의 경로, 갱신 직전 원본, 바뀐 행 수.</summary>
+public sealed record BmsBackup(string Path, byte[] Original, int Lines);
+
 public static class BmsSyncService
 {
     // #WAV01 / #WAV001 정의 행. 1그룹 = "#WAVxx" + 구분 공백(원문 그대로 보존), 2그룹 = 경로.
@@ -78,6 +81,50 @@ public static class BmsSyncService
         {
             return null; // 상위 폴더 접근 불가 등은 "BMS 없음"으로 취급
         }
+    }
+
+    /// <summary>
+    /// 같은 폴더의 .bms를 모두 돌려준다(지정한 파일이 맨 앞). 난이도별 채보가 효과음을 함께 쓰므로,
+    /// 하나만 고치면 나머지 채보의 #WAV가 사라진 이름을 가리킨다.
+    /// </summary>
+    public static List<string> FilesBeside(string bmsFilePath)
+    {
+        var files = new List<string> { bmsFilePath };
+        try
+        {
+            string dir = Path.GetDirectoryName(Path.GetFullPath(bmsFilePath)) ?? string.Empty;
+            string self = Path.GetFileName(bmsFilePath);
+            files.AddRange(Directory.EnumerateFiles(dir, "*.bms", FileScanner.Options(false))
+                .Where(f => !string.Equals(Path.GetFileName(f), self, StringComparison.OrdinalIgnoreCase))
+                .Order(StringComparer.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 폴더를 훑지 못하면 지정한 파일만 다룬다.
+        }
+        return files;
+    }
+
+    /// <summary>여러 BMS를 차례로 갱신한다. 바뀐 파일은 갱신 직전 원본 바이트와 함께 돌려줘 실행 취소에 쓴다.</summary>
+    public static (int Lines, List<BmsBackup> Changed) SyncBmsFiles(
+        IEnumerable<string> bmsFilePaths, IReadOnlyCollection<RenamedPath> renames, out string? errorMessage)
+    {
+        int lines = 0;
+        var changed = new List<BmsBackup>();
+        var errors = new List<string>();
+        foreach (var path in bmsFilePaths)
+        {
+            byte[]? before = null;
+            try { before = File.ReadAllBytes(path); } catch { /* 아래 SyncBmsFile이 이유를 알려 준다 */ }
+
+            int count = SyncBmsFile(path, renames, out var error);
+            if (error != null) errors.Add($"{Path.GetFileName(path)}: {error}");
+            if (count == 0) continue;
+            lines += count;
+            if (before != null) changed.Add(new BmsBackup(path, before, count));
+        }
+        errorMessage = errors.Count > 0 ? string.Join(" / ", errors) : null;
+        return (lines, changed);
     }
 
     /// <summary>BMS 파일의 #WAV 정의 경로 목록을 읽습니다 (인코딩 자동 감지).</summary>
