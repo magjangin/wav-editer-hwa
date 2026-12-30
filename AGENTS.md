@@ -21,6 +21,7 @@ Windows PowerToys `PowerRename`의 Avalonia UI(C# / .NET 10 / MVVM) 클린룸 �
 - 자체 테스트(153개 E2E·회귀): `dotnet run -- --test`
 - 성능 측정(기본 2,000 WAV): `dotnet run -c Release -- --bench [개수]`
 - 릴리즈 배포: `dotnet publish -c Release -o Publish` → `Publish/PowerRenameAvalonia.exe`
+  - GitHub 릴리스에 붙이는 단일 파일(약 31MB): `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o <빈 폴더>` → `.exe`만 첨부
   - MCP 실행 중 파일이 잠기면 클라이언트를 닫거나 실행 중 `.exe`/DLL을 `.old`로 rename-aside 후 publish.
 
 ## 4. 상세 문서 (`docs/`) — 작업 영역에 맞게 필요한 파일만 읽을 것
