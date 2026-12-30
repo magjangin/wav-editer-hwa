@@ -223,7 +223,14 @@ public sealed class McpServer : IDisposable
             {
                 ["name"] = tool.Name,
                 ["description"] = tool.Description,
-                ["inputSchema"] = tool.InputSchema.DeepClone()
+                ["inputSchema"] = tool.InputSchema.DeepClone(),
+                // 앱이 조회 도구와 파일을 바꾸는 도구를 구분해 묻거나 함께 부를 수 있게 한다.
+                ["annotations"] = new JsonObject
+                {
+                    ["readOnlyHint"] = tool.ReadOnly,
+                    ["destructiveHint"] = tool.Destructive,
+                    ["openWorldHint"] = false
+                }
             });
         }
         return new JsonObject { ["tools"] = array };
@@ -330,14 +337,19 @@ public sealed class McpTool
     public string Name { get; }
     public string Description { get; }
     public JsonNode InputSchema { get; }
+    public bool ReadOnly { get; }
+    public bool Destructive { get; }
     public Func<JsonObject, CancellationToken, Task<(string text, bool isError)>> Handler { get; }
 
-    public McpTool(string name, string description, string inputSchemaJson, Func<JsonObject, CancellationToken, Task<(string text, bool isError)>> handler)
+    public McpTool(string name, string description, string inputSchemaJson, Func<JsonObject, CancellationToken, Task<(string text, bool isError)>> handler,
+        bool readOnly = false, bool destructive = false)
     {
         Name = name;
         Description = description;
         InputSchema = JsonNode.Parse(inputSchemaJson) ?? new JsonObject();
         Handler = handler;
+        ReadOnly = readOnly;
+        Destructive = destructive;
     }
 
     public Task<(string text, bool isError)> ExecuteAsync(JsonObject args, CancellationToken ct) => Handler(args, ct);

@@ -33,7 +33,7 @@ public static class McpTools
                   "required": ["directory"]
                 }
                 """,
-                HandleScanWavAssetsAsync),
+                HandleScanWavAssetsAsync, readOnly: true),
 
             new("preview_rename",
                 "WAV 파일(및 기타 파일)의 일괄 이름 변경 결과를 시뮬레이션하여 미리봅니다. 실제 디스크는 수정되지 않습니다.",
@@ -63,7 +63,7 @@ public static class McpTools
                   "required": ["directory", "search_text"]
                 }
                 """,
-                HandlePreviewRenameAsync),
+                HandlePreviewRenameAsync, readOnly: true),
 
             new("apply_rename",
                 "실제 디스크 상의 파일 이름을 일괄 변경하고, 연동된 BMS 차트 파일 내부의 #WAV 정의도 함께 자동 동기화합니다.",
@@ -94,7 +94,7 @@ public static class McpTools
                   "required": ["directory", "search_text"]
                 }
                 """,
-                HandleApplyRenameAsync),
+                HandleApplyRenameAsync, destructive: true),
 
             new("sync_bms_chart",
                 "BMS 파일 내부의 #WAV 정의들을 제공된 치환 매핑에 따라 직접 동기화하고 백업을 생성합니다.",
@@ -111,7 +111,7 @@ public static class McpTools
                   "required": ["bms_path", "replacements"]
                 }
                 """,
-                HandleSyncBmsChartAsync)
+                HandleSyncBmsChartAsync, destructive: true)
         };
     }
 
