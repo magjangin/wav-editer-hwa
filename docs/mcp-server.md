@@ -21,6 +21,7 @@
 - **예외 격리:** 처리되지 않은 예외는 미관찰 Task로 서버를 죽이지 않도록 로그만 남긴다.
 - **인자 확인 (`Mcp/McpArguments.cs`, v1.1.7):** 도구를 실행하기 전에 도구 정의(`inputSchema`)와 대조해 빠진 필수 인자, 모르는 인자 이름, 틀린 형식, `enum`에 없는 값을 거절한다. 예전에는 조용히 기본값으로 바꿔서, `replace_text`를 `replaceText`로 잘못 적으면 `apply_rename`이 실제 파일 이름에서 `search_text`를 지웠다. `"true"`/`"false"` 글자, 대소문자가 다른 `enum`, `null`은 그대로 받는다.
 - **충돌 규칙 (GUI와 동일):** 같은 대상으로 모이는 변경뿐 아니라 대상 자리에 이름이 안 바뀌는 기존 파일(`stationarySet`)이 있어도 충돌로 보고. 이동 예정 원본(`movingSources`)이 비켜주는 자리(연쇄·맞교환·대소문자 변경)는 충돌 아님.
+- **도구 표시(`annotations`, v1.1.13):** `McpTool`의 `readOnly`·`destructive`로 적는다. `scan_wav_assets`·`preview_rename`은 읽기 전용, `apply_rename`·`sync_bms_chart`는 디스크의 파일을 바꾼다. 앱이 조회와 변경을 구분해 묻는다.
 - **폴더 탐색:** GUI와 동일하게 `FileScanner.Options`(`IgnoreInaccessible=true`, `AttributesToSkip=0`)를 사용해 접근 불가 하위 폴더 하나로 도구 전체가 실패하지 않도록 방어.
 - **입력/출력 관용성:**
   - `method`, `initialize`의 `protocolVersion`, `tools/call`의 `name`이 문자열이 아니어도 `GetValue<string>()` 예외(-32603) 대신 `TryGetValue`로 안전 처리(각각 기본 버전 협상 / `-32602` 응답).
