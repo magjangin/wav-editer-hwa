@@ -83,12 +83,12 @@ public partial class MainViewModel
 
     public void FilterList()
     {
-        var filter = FilterText.Trim();
+        var filter = NameText.Compose(FilterText).Trim();
         DisplayItems = string.IsNullOrEmpty(filter)
             ? new ObservableCollection<RenameItemViewModel>(AllItems)
             : new ObservableCollection<RenameItemViewModel>(AllItems.Where(item =>
-                item.OriginalName.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                item.NewName.Contains(filter, StringComparison.OrdinalIgnoreCase)));
+                NameText.Compose(item.OriginalName).Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                NameText.Compose(item.NewName).Contains(filter, StringComparison.OrdinalIgnoreCase)));
     }
 
     private void UpdateCounts()

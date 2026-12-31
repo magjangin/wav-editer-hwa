@@ -214,6 +214,15 @@ public static class McpTools
                 report["missing_wav_files_count"] = missingInDisk.Count;
                 if (missingInDisk.Count > 0)
                     report["missing_wav_samples"] = ToJsonArray(missingInDisk.Take(ErrorSampleLimit));
+
+                // 파일은 있는데 글자 모양(NFC/NFD)만 달라 못 찾는 경우를 따로 알려 준다.
+                var composedNames = new HashSet<string>(diskFileNames.Select(NameText.Compose), StringComparer.OrdinalIgnoreCase);
+                var formOnly = missingInDisk.Where(w => composedNames.Contains(NameText.Compose(w)) && !diskFileNames.Contains(w)).ToList();
+                if (formOnly.Count > 0)
+                {
+                    report["unicode_form_mismatch_count"] = formOnly.Count;
+                    report["unicode_form_mismatch_samples"] = ToJsonArray(formOnly.Take(ErrorSampleLimit));
+                }
             }
             catch (Exception ex)
             {

@@ -21,6 +21,7 @@
 - **异步读取 + 串行工具执行：** MCP 请求通过 `Task.Run` 从读取循环中分离，使耗时的 `apply_rename` 执行期间仍可读取 `notifications/cancelled`；同时用 `_toolLock` 将工具处理器（同步磁盘 I/O）串行化，防止并发修改同一目录。
 - **异常隔离：** 未处理异常仅记录日志，避免作为未观察 Task 导致服务器崩溃。
 - **冲突规则（与 GUI 一致）：** 不仅多条修改汇入同一目标会报冲突，目标位置上已存在未改名的既有文件（`stationarySet`）时同样报冲突。待移动源（`movingSources`）让出的位置（链式·互换·大小写变更）不算冲突。
+- **字形不同的名称（v1.1.14）：** 在 macOS 上创建的名称会把韩文和带符号的字母拆开存储（NFD），看起来相同但游戏无法打开。`search_text` 将两种形式视为同一文字；`scan_wav_assets` 仍把这类文件计入 `missing_*`，同时通过 `unicode_form_mismatch_count`、`unicode_form_mismatch_samples` 单独提示。
 - **目录扫描：** 与 GUI 相同，使用 `FileScanner.Options`（`IgnoreInaccessible=true`、`AttributesToSkip=0`），避免因单个无权限子目录导致整个工具失败。
 - **输入/输出宽容度：**
   - 当 `method`、`initialize` 的 `protocolVersion` 或 `tools/call` 的 `name` 不是字符串时，使用 `TryGetValue` 安全处理而非抛出 `GetValue<string>()` 异常（-32603）（分别按默认版本协商 / 返回 `-32602`）。

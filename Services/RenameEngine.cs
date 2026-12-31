@@ -27,7 +27,7 @@ public sealed class RenameEngine
 
     private RenameEngine(RenameOptions options, Regex? regex, string? error)
     {
-        _options = options;
+        _options = options with { SearchText = NameText.Compose(options.SearchText), ReplaceText = NameText.Compose(options.ReplaceText) };
         _regex = regex;
         Error = error;
         _comparison = options.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -41,7 +41,7 @@ public sealed class RenameEngine
         try
         {
             var regexOptions = RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
-            return new RenameEngine(options, new Regex(options.SearchText, regexOptions, RegexTimeout), null);
+            return new RenameEngine(options, new Regex(NameText.Compose(options.SearchText), regexOptions, RegexTimeout), null);
         }
         catch (ArgumentException ex)
         {
@@ -64,8 +64,9 @@ public sealed class RenameEngine
 
         // 폴더는 확장명 개념이 없으므로 항상 이름 전체가 대상이다.
         var scope = isDirectory ? RenameScope.NameAndExtension : _options.Scope;
-        string extension = scope == RenameScope.NameAndExtension ? string.Empty : Path.GetExtension(originalFullName);
-        string stem = originalFullName[..^extension.Length];
+        string name = NameText.Compose(originalFullName);
+        string extension = scope == RenameScope.NameAndExtension ? string.Empty : Path.GetExtension(name);
+        string stem = name[..^extension.Length];
 
         string target = scope == RenameScope.ExtensionOnly ? extension : stem;
 
@@ -88,7 +89,11 @@ public sealed class RenameEngine
             _ => target
         };
 
-        if (!string.Equals(result, originalFullName, StringComparison.Ordinal) && !IsValidFileName(result))
+        // 바뀐 것이 없으면 자모가 풀린 이름도 디스크에 있는 그대로 둔다.
+        if (string.Equals(result, name, StringComparison.Ordinal))
+            return originalFullName;
+
+        if (!IsValidFileName(result))
         {
             errorMessage = "파일 이름에 사용할 수 없는 문자가 포함되어 있거나 이름이 비어 있습니다.";
             return originalFullName;
