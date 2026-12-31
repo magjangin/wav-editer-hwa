@@ -31,6 +31,7 @@ public partial class MainViewModel
     public async Task ApplyRenameAsync()
     {
         if (IsBusy) return;
+        FlushPendingPreview();
 
         // 하위 경로부터 처리해야 상위 폴더 이름이 먼저 바뀌어 경로가 깨지는 일을 막는다.
         var plans = new List<MovePlan>();
@@ -48,6 +49,7 @@ public partial class MainViewModel
 
         plans.Sort(static (a, b) => b.Depth.CompareTo(a.Depth));
 
+        _diskWorkVersion++;
         IsBusy = true;
         try
         {
@@ -161,6 +163,7 @@ public partial class MainViewModel
     {
         if (IsBusy || _undoHistory.Count == 0) return;
 
+        _diskWorkVersion++;
         IsBusy = true;
         try
         {

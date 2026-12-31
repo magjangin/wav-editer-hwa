@@ -18,7 +18,7 @@
 | `ViewModels/RenameItemViewModel.cs` | 個別ファイル状態、状態表示色、`HasError`、`NewNameTooltip`、`TargetPath`、`MarkMovedTo`。 |
 | `Views/MainWindow.axaml` | ダーク Fluent テーマ 2 列分割レイアウト（長い韓国語ファイル名の重なり防止グリッド隔離）、ドラッグ＆ドロップ、衝突・エラーバッジおよび状態ツールチップ。 |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 サーバーと 4 つのツール（詳細: [mcp-server.md](mcp-server.md)）。 |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 配布版でも実行可能な自己テスト（164 件）と性能計測。 |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 配布版でも実行可能な自己テスト（170 件）と性能計測。 |
 
 ## 2. リネームエンジン・探索・衝突ルール
 - **2-Phase ステージング移動 (`FileRenamer.Move` / `MoveBatch`):** Windows NTFS の大文字小文字非区別衝突（`file.wav` → `FILE.wav`）、連鎖（`a → b, b → c`）、入れ替え（`a ↔ b`）を安全に処理し、第 2 段階失敗時は元の名前へ復元。
@@ -45,6 +45,7 @@
 - **フィルタプレビュー更新:** `RefreshPreview` はフィルタがオンなら `FilterList` も再呼び出し（フィルタが `NewName` まで検査するため、置換ルール変更時に表示一覧が古くなるのを防止）。
 - **O(1) カウント & バッチ選択:** `UpdateCounts()` 単一ループで `OriginalCount`/`RenamedCount`/`WavFileCount` を計算し変更時のみ通知。大量選択変更は `RunBatch` でまとめて末尾で 1 回のみ再計算。部分選択解除時は `_suppressAllSelectedChanged` フラグで `IsAllSelected` を双方向同期。
 - **包含オプションのリアルタイム反映:** `IncludeFiles`/`IncludeFolders`/`IncludeSubfolders`/`OnlyWavFiles` トグルは `_sourceDirectories` 基準で一覧をリアルタイム再スキャン・選択反映。
+- **遅延プレビューと実行 (v1.1.15):** 入力は 100ms 後にプレビューへ反映されるため、`ApplyRenameAsync` は先に `FlushPendingPreview` で現在の入力に合わせる（以前は入力直後に実行すると前の文字列の名前になっていた）。包含オプションをオフにすると再スキャンを待たずに選択を外し、スキャン中に名前を変更した場合（`_diskWorkVersion`）は結果を捨てて再スキャンする。
 - **購読解除 & スレッド分離:** `ClearAll()`/`RemoveNonWavFiles()` は `ObservableCollection.Clear()`（`Reset` は `OldItems == null`）前に明示的に `PropertyChanged` 購読を解除したあと単一再構成（O(N)）。適用/Undo のディスク I/O は `Task.Run` で `MoveBatch` を実行したのち UI スレッドへ戻って状態を更新。
 - **XAML バインディング:** `MainWindow.axaml` の `ComboBox.SelectedIndex` は `RenameScope` enum 直接バインディングの代わりに `SelectedScopeIndex`（int ラッパー）を使用。
 - **性能ベンチマーク記録（2026-11-14、2,000 WAV）:** 一覧追加 27ms・通知 3 件 / 正規表現キー入力 6 回 38ms / 全選択トグル 2 回 4ms・通知 4 件（リファクタリング前: 433ms・通知 200 万件 / 66ms / 520ms）。`Directory.Exists` パス別呼び出しは 2,000 件でも 27〜31ms と無視できるためキャッシュしない。

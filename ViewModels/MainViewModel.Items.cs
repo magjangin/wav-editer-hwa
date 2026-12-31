@@ -104,6 +104,14 @@ public partial class MainViewModel
             RefreshPreview();
             FilterList();
             SyncIsAllSelected();
+
+            // 추가하는 동안 옵션이 바뀌었으면 방금 넣은 항목에도 지금 옵션을 적용하고, 빠진 항목은 다시 찾는다.
+            if (includeFiles != IncludeFiles || includeFolders != IncludeFolders
+                || includeSubfolders != IncludeSubfolders || onlyWavFiles != OnlyWavFiles)
+            {
+                ApplyInclusionSelectionAndRefresh();
+                _rescanWhenIdle = true;
+            }
         }
         finally
         {
@@ -194,6 +202,15 @@ public partial class MainViewModel
     }
 
     private int _inclusionSyncVersion;
+    private int _diskWorkVersion;
+    private bool _rescanWhenIdle;
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        if (value || !_rescanWhenIdle || _isClosed) return;
+        _rescanWhenIdle = false;
+        _ = SyncItemsWithInclusionOptionsAsync();
+    }
 
     private void SyncItemsWithInclusionOptions()
     {
@@ -202,6 +219,8 @@ public partial class MainViewModel
 
         if (_sourceDirectories.Count > 0 && System.Threading.SynchronizationContext.Current is not null)
         {
+            // 방금 뺀 항목이 탐색이 끝날 때까지 선택된 채로 남아 이름이 바뀌지 않게, 선택부터 바로 맞춘다.
+            ApplyInclusionSelectionAndRefresh();
             _ = SyncItemsWithInclusionOptionsAsync();
             return;
         }
@@ -225,6 +244,7 @@ public partial class MainViewModel
     private async Task SyncItemsWithInclusionOptionsAsync()
     {
         var version = ++_inclusionSyncVersion;
+        var diskWorkVersion = _diskWorkVersion;
         var sourceDirs = _sourceDirectories.ToArray();
         var existingPaths = new HashSet<string>(AllItems.Select(x => x.FullPath), StringComparer.OrdinalIgnoreCase);
         bool includeFiles = IncludeFiles;
@@ -275,6 +295,18 @@ public partial class MainViewModel
 
         if (_isClosed || version != _inclusionSyncVersion) return;
 
+        // 탐색하는 사이 이름을 바꿨으면 찾은 경로가 이미 옛 이름이다. 버리고 다시 찾는다.
+        if (IsBusy)
+        {
+            _rescanWhenIdle = true;
+            return;
+        }
+        if (diskWorkVersion != _diskWorkVersion)
+        {
+            _ = SyncItemsWithInclusionOptionsAsync();
+            return;
+        }
+
         if (addedItems.Count > 0)
         {
             var currentPaths = new HashSet<string>(AllItems.Select(x => x.FullPath), StringComparer.OrdinalIgnoreCase);
@@ -291,7 +323,10 @@ public partial class MainViewModel
         if (error != null)
             StatusMessage = error;
 
-        ApplyInclusionSelectionAndRefresh();
+        // 선택은 옵션을 바꾼 순간 이미 맞췄다. 여기서 다시 맞추면 그 사이 직접 고른 선택이 지워진다.
+        RefreshPreview();
+        FilterList();
+        SyncIsAllSelected();
     }
 
     private void ApplyInclusionSelectionAndRefresh()
