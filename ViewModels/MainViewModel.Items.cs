@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
 using PowerRenameAvalonia.Services;
 
@@ -9,6 +10,107 @@ namespace PowerRenameAvalonia.ViewModels;
 
 public partial class MainViewModel
 {
+    public async Task AddPathsAsync(IEnumerable<string> paths)
+    {
+        if (IsBusy || _isClosed) return;
+        var pathList = paths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        if (pathList.Count == 0) return;
+
+        var existingPaths = new HashSet<string>(AllItems.Select(x => x.FullPath), StringComparer.OrdinalIgnoreCase);
+        bool includeFiles = IncludeFiles;
+        bool includeFolders = IncludeFolders;
+        bool includeSubfolders = IncludeSubfolders;
+        bool onlyWavFiles = OnlyWavFiles;
+        bool detectBms = string.IsNullOrEmpty(DetectedBmsPath);
+
+        IsBusy = true;
+        try
+        {
+            var (addedItems, addedDirs, detectedBms, error) = await Task.Run(() =>
+            {
+                var items = new List<(string Path, bool IsDir)>();
+                var dirs = new List<string>();
+                var seen = new HashSet<string>(existingPaths, StringComparer.OrdinalIgnoreCase);
+                string? bms = detectBms ? BmsSyncService.DetectBmsFile(pathList) : null;
+                string? err = null;
+
+                foreach (var path in pathList)
+                {
+                    if (File.Exists(path))
+                    {
+                        if (Path.GetExtension(path).Equals(".bms", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bms = path;
+                            continue;
+                        }
+                        if (includeFiles && (!onlyWavFiles || Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)) && seen.Add(path))
+                            items.Add((path, false));
+                    }
+                    else if (Directory.Exists(path))
+                    {
+                        string cleanDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+                        dirs.Add(cleanDir);
+                        if (includeFolders && seen.Add(cleanDir))
+                            items.Add((cleanDir, true));
+                        try
+                        {
+                            var scanOptions = FileScanner.Options(includeSubfolders);
+                            if (includeFiles)
+                            {
+                                var pattern = onlyWavFiles ? "*.wav" : "*";
+                                foreach (var subFile in Directory.EnumerateFiles(cleanDir, pattern, scanOptions))
+                                {
+                                    if ((!onlyWavFiles || Path.GetExtension(subFile).Equals(".wav", StringComparison.OrdinalIgnoreCase)) && seen.Add(subFile))
+                                        items.Add((subFile, false));
+                                }
+                            }
+                            if (includeFolders && includeSubfolders)
+                            {
+                                foreach (var subDir in Directory.EnumerateDirectories(cleanDir, "*", FileScanner.Options(true)))
+                                {
+                                    if (seen.Add(subDir))
+                                        items.Add((subDir, true));
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            err = $"폴더 탐색 중 오류: {ex.Message}";
+                        }
+                    }
+                }
+                return (items, dirs, bms, err);
+            });
+
+            if (_isClosed) return;
+            if (!string.IsNullOrEmpty(detectedBms))
+                DetectedBmsPath = detectedBms;
+
+            foreach (var d in addedDirs)
+                _sourceDirectories.Add(d);
+
+            if (addedItems.Count > 0)
+            {
+                RunBatch(() =>
+                {
+                    foreach (var (itemPath, isDir) in addedItems)
+                        AllItems.Add(new RenameItemViewModel(itemPath, isDir));
+                });
+            }
+
+            if (error != null)
+                StatusMessage = error;
+
+            RefreshPreview();
+            FilterList();
+            SyncIsAllSelected();
+        }
+        finally
+        {
+            if (!_isClosed) IsBusy = false;
+        }
+    }
+
     public void AddPaths(IEnumerable<string> paths)
     {
         var pathList = paths.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();

@@ -5,6 +5,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PowerRenameAvalonia.Models;
@@ -134,14 +135,89 @@ public partial class MainViewModel : ViewModelBase
         AllItems.CollectionChanged += OnAllItemsChanged;
     }
 
-    partial void OnSearchTextChanged(string value) => RefreshPreview();
-    partial void OnReplaceTextChanged(string value) => RefreshPreview();
+    private CancellationTokenSource? _previewDebounceCts;
+    private CancellationTokenSource? _filterDebounceCts;
+    private bool _isClosed;
+
+    public void CancelPendingWork()
+    {
+        _isClosed = true;
+        CancelAndDispose(ref _previewDebounceCts);
+        CancelAndDispose(ref _filterDebounceCts);
+    }
+
+    private static void CancelAndDispose(ref CancellationTokenSource? field)
+    {
+        var prev = System.Threading.Interlocked.Exchange(ref field, null);
+        if (prev is null) return;
+        try { prev.Cancel(); } catch (ObjectDisposedException) { }
+        prev.Dispose();
+    }
+
+    private async void DebouncePreview()
+    {
+        CancelAndDispose(ref _previewDebounceCts);
+        if (_isClosed) return;
+        if (AllItems.Count < 100 || System.Threading.SynchronizationContext.Current is null)
+        {
+            RefreshPreview();
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _previewDebounceCts = cts;
+        try
+        {
+            await System.Threading.Tasks.Task.Delay(100, cts.Token);
+            if (!_isClosed && ReferenceEquals(_previewDebounceCts, cts))
+                RefreshPreview();
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        finally
+        {
+            if (ReferenceEquals(_previewDebounceCts, cts))
+                _previewDebounceCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private async void DebounceFilter()
+    {
+        CancelAndDispose(ref _filterDebounceCts);
+        if (_isClosed) return;
+        if (AllItems.Count < 100 || System.Threading.SynchronizationContext.Current is null)
+        {
+            FilterList();
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _filterDebounceCts = cts;
+        try
+        {
+            await System.Threading.Tasks.Task.Delay(100, cts.Token);
+            if (!_isClosed && ReferenceEquals(_filterDebounceCts, cts))
+                FilterList();
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        finally
+        {
+            if (ReferenceEquals(_filterDebounceCts, cts))
+                _filterDebounceCts = null;
+            cts.Dispose();
+        }
+    }
+
+    partial void OnSearchTextChanged(string value) => DebouncePreview();
+    partial void OnReplaceTextChanged(string value) => DebouncePreview();
     partial void OnUseRegexChanged(bool value) => RefreshPreview();
     partial void OnMatchAllChanged(bool value) => RefreshPreview();
     partial void OnMatchCaseChanged(bool value) => RefreshPreview();
     partial void OnSelectedScopeChanged(RenameScope value) => RefreshPreview();
     partial void OnSelectedFormattingChanged(TextFormatting value) => RefreshPreview();
-    partial void OnFilterTextChanged(string value) => FilterList();
+    partial void OnFilterTextChanged(string value) => DebounceFilter();
 
     partial void OnIncludeFilesChanged(bool value) => SyncItemsWithInclusionOptions();
     partial void OnIncludeFoldersChanged(bool value) => SyncItemsWithInclusionOptions();

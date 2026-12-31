@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _isClosed = true;
+        ViewModel?.CancelPendingWork();
         base.OnClosed(e);
     }
 
@@ -37,11 +38,19 @@ public partial class MainWindow : Window
             .Where(path => path.Length > 0)
             .ToList() ?? [];
 
-    private void AddItems(IEnumerable<IStorageItem>? items)
+    private async void AddItems(IEnumerable<IStorageItem>? items)
     {
         if (_isClosed) return;
         var paths = ToLocalPaths(items);
-        if (paths.Count > 0) ViewModel?.AddPaths(paths);
+        if (paths.Count == 0 || ViewModel is not { } vm) return;
+        try
+        {
+            await vm.AddPathsAsync(paths);
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosed) vm.StatusMessage = $"항목 추가 오류: {ex.Message}";
+        }
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)
@@ -64,7 +73,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            vm.StatusMessage = $"{errorPrefix}: {ex.Message}";
+            if (!_isClosed) vm.StatusMessage = $"{errorPrefix}: {ex.Message}";
         }
         finally
         {
