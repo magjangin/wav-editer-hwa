@@ -81,6 +81,8 @@ public partial class MainViewModel
                 return (batchResults, changed, synced, syncError);
             });
 
+            if (_isClosed) return;
+
             var history = new List<RenamedPath>();
             var failures = new List<(MovePlan Plan, string Error)>();
             for (int i = 0; i < plans.Count; i++)
@@ -121,7 +123,7 @@ public partial class MainViewModel
         }
         finally
         {
-            IsBusy = false;
+            if (!_isClosed) IsBusy = false;
         }
     }
 
@@ -214,6 +216,8 @@ public partial class MainViewModel
                 return (ok, failed, restoredBms, restoreErr);
             });
 
+            if (_isClosed) return;
+
             // 폴더 복구는 하위 항목 경로를 연쇄적으로 바꾸므로 그때는 매번 직접 찾고,
             // 파일만 있는 일반적인 경우에는 사전 조회로 O(n) 에 처리한다.
             bool hasDirectories = restored.Any(r => r.IsDirectory);
@@ -242,7 +246,7 @@ public partial class MainViewModel
         }
         finally
         {
-            IsBusy = false;
+            if (!_isClosed) IsBusy = false;
         }
     }
 }

@@ -193,10 +193,18 @@ public partial class MainViewModel
         }
     }
 
+    private int _inclusionSyncVersion;
+
     private void SyncItemsWithInclusionOptions()
     {
         if (AllItems.Count == 0 && _sourceDirectories.Count == 0)
             return;
+
+        if (_sourceDirectories.Count > 0 && System.Threading.SynchronizationContext.Current is not null)
+        {
+            _ = SyncItemsWithInclusionOptionsAsync();
+            return;
+        }
 
         if (_sourceDirectories.Count > 0)
         {
@@ -211,6 +219,83 @@ public partial class MainViewModel
             });
         }
 
+        ApplyInclusionSelectionAndRefresh();
+    }
+
+    private async Task SyncItemsWithInclusionOptionsAsync()
+    {
+        var version = ++_inclusionSyncVersion;
+        var sourceDirs = _sourceDirectories.ToArray();
+        var existingPaths = new HashSet<string>(AllItems.Select(x => x.FullPath), StringComparer.OrdinalIgnoreCase);
+        bool includeFiles = IncludeFiles;
+        bool includeFolders = IncludeFolders;
+        bool includeSubfolders = IncludeSubfolders;
+        bool onlyWavFiles = OnlyWavFiles;
+
+        var (addedItems, error) = await Task.Run(() =>
+        {
+            var items = new List<(string Path, bool IsDir)>();
+            var seen = new HashSet<string>(existingPaths, StringComparer.OrdinalIgnoreCase);
+            string? err = null;
+
+            foreach (var dir in sourceDirs)
+            {
+                if (!Directory.Exists(dir)) continue;
+                if (includeFolders && seen.Add(dir))
+                    items.Add((dir, true));
+                try
+                {
+                    var scanOptions = FileScanner.Options(includeSubfolders);
+                    if (includeFiles)
+                    {
+                        var pattern = onlyWavFiles ? "*.wav" : "*";
+                        foreach (var subFile in Directory.EnumerateFiles(dir, pattern, scanOptions))
+                        {
+                            if ((!onlyWavFiles || Path.GetExtension(subFile).Equals(".wav", StringComparison.OrdinalIgnoreCase)) && seen.Add(subFile))
+                                items.Add((subFile, false));
+                        }
+                    }
+                    if (includeFolders && includeSubfolders)
+                    {
+                        foreach (var subDir in Directory.EnumerateDirectories(dir, "*", FileScanner.Options(true)))
+                        {
+                            if (seen.Add(subDir))
+                                items.Add((subDir, true));
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    err = $"폴더 탐색 중 오류: {ex.Message}";
+                }
+            }
+
+            return (items, err);
+        });
+
+        if (_isClosed || version != _inclusionSyncVersion) return;
+
+        if (addedItems.Count > 0)
+        {
+            var currentPaths = new HashSet<string>(AllItems.Select(x => x.FullPath), StringComparer.OrdinalIgnoreCase);
+            RunBatch(() =>
+            {
+                foreach (var (itemPath, isDir) in addedItems)
+                {
+                    if (currentPaths.Add(itemPath))
+                        AllItems.Add(new RenameItemViewModel(itemPath, isDir));
+                }
+            });
+        }
+
+        if (error != null)
+            StatusMessage = error;
+
+        ApplyInclusionSelectionAndRefresh();
+    }
+
+    private void ApplyInclusionSelectionAndRefresh()
+    {
         RunBatch(() =>
         {
             foreach (var item in AllItems)

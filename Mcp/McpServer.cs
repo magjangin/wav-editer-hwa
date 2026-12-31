@@ -48,12 +48,14 @@ public sealed class McpServer : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        foreach (var (_, cts) in _inflight)
+        foreach (var (key, _) in _inflight)
         {
-            try { cts.Cancel(); } catch { /* 종료 중 취소 예외 무시 */ }
-            cts.Dispose();
+            if (_inflight.TryRemove(key, out var cts))
+            {
+                try { cts.Cancel(); } catch { /* 종료 중 취소 예외 무시 */ }
+                cts.Dispose();
+            }
         }
-        _inflight.Clear();
         _writeLock.Dispose();
         _toolLock.Dispose();
     }
@@ -140,6 +142,8 @@ public sealed class McpServer : IDisposable
             return;
         }
 
+        if (_disposed) return;
+
         var idKey = id.ToJsonString();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _inflight[idKey] = cts;
@@ -163,8 +167,8 @@ public sealed class McpServer : IDisposable
         }
         finally
         {
-            _inflight.TryRemove(new KeyValuePair<string, CancellationTokenSource>(idKey, cts));
-            cts.Dispose();
+            if (_inflight.TryRemove(new KeyValuePair<string, CancellationTokenSource>(idKey, cts)))
+                cts.Dispose();
         }
     }
 
