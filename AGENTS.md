@@ -5,20 +5,21 @@ Windows PowerToys `PowerRename`의 Avalonia UI(C# / .NET 10 / MVVM) 클린룸 �
 ## 1. 환경·버전 규칙
 - **스택:** `.NET 10.0` (`RollForward=LatestMajor`, `global.json` SDK `10.0.100`+ `latestMajor`), `Avalonia 12.2.2` (Fluent Dark), `CommunityToolkit.Mvvm 8.4.2`.
 - **버전 고정:** Avalonia/Toolkit 패키지는 UI 회귀 방지를 위해 정확 버전 고정(자동 상향 금지).
-- **버전 단일 출처:** `PowerRenameAvalonia.csproj`의 `<Version>`(현재 `1.1.13`) → `AppInfo.Version`(`+해시` 제거)이 `--version`과 MCP `serverInfo.version`에 공통 사용.
+- **버전 단일 출처:** `PowerRenameAvalonia.csproj`의 `<Version>`(현재 `1.1.14`) → `AppInfo.Version`(`+해시` 제거)이 `--version`과 MCP `serverInfo.version`에 공통 사용.
 - **크래시 로그:** `WinExe`라 콘솔이 없으므로 GUI 시작 실패 예외는 exe 옆 `crash.log`에 기록.
 
 ## 2. 상시 불변식 (절대 깨뜨리지 말 것)
 - **BMS 동기화 입력 계약:** `BmsSyncService.SyncBmsFile`에는 디스크 이동이 실제로 성공한 `RenamedPath(Old, New)`만 전달(ViewModel `IsModified` 등 상태 직접 참조·실패분 반영 금지).
 - **BMS 바이트 보존:** 원본 BOM·줄바꿈(LF/CRLF)·`#WAV` 구분 공백 유지. 비-UTF-8은 CP949 왕복 검증 불일치 시 수정 거부(Shift-JIS 손상 방지).
 - **탐색 옵션 통일:** `FileScanner.Options`(`IgnoreInaccessible=true`, `AttributesToSkip=0`) 유지 — 숨김·시스템 파일이 누락되게 기본값으로 바꾸지 말 것.
+- **이름 비교는 합친 모양(NFC)으로:** 맥에서 만든 이름은 한글이 자모로 풀려 있어(NFD) 그대로 비교하면 안 맞는다. 검색·필터·`#WAV` 동기화는 `NameText.Compose`를 거치고, 바뀐 것이 없는 이름은 디스크에 있는 그대로 돌려준다.
 - **로캘 고정:** 정규식과 서식 변환(`aa`/`AA`/`Aa`)은 항상 `InvariantCulture`.
 - **PowerShell 규칙:** `scripts/`의 `.ps1`은 PS 5.1 호환을 위해 **UTF-8 BOM** 저장, 변수 뒤 한글은 `"$($renamed)개"`로 격리.
 
 ## 3. 빌드·테스트·배포 명령
 - 앱 실행 / 버전: `dotnet run` / `dotnet run -- --version`
 - 엄격 빌드: `dotnet build -warnaserror`
-- 자체 테스트(153개 E2E·회귀): `dotnet run -- --test`
+- 자체 테스트(164개 E2E·회귀): `dotnet run -- --test`
 - 성능 측정(기본 2,000 WAV): `dotnet run -c Release -- --bench [개수]`
 - 릴리즈 배포: `dotnet publish -c Release -o Publish` → `Publish/PowerRenameAvalonia.exe`
   - GitHub 릴리스에 붙이는 단일 파일(약 31MB): `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o <빈 폴더>` → `.exe`만 첨부

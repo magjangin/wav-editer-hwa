@@ -201,11 +201,11 @@ public static class BmsSyncService
         string afterDir = RewriteDirectorySegments(wavPath, dirLeafMap, out bool dirChanged);
 
         // 2. 상대경로 매칭 우선 (폴더도 함께 바뀐 경우 afterDir의 폴더에 새 파일명을 결합)
-        if (relativeMap.TryGetValue(wavPath, out var newRel))
+        if (relativeMap.TryGetValue(NameText.Compose(wavPath), out var newRel))
             return dirChanged ? ReplaceFileName(afterDir, GetFileName(newRel)) : newRel;
 
         // 3. 파일명 매칭 폴백: 다른 씬 폴더의 파일이 디스크에 그대로 존재하면 동명 파일 오매칭을 막는다.
-        string fileName = GetFileName(afterDir);
+        string fileName = NameText.Compose(GetFileName(afterDir));
         if (nameMap.TryGetValue(fileName, out var newFileName))
         {
             bool hasDir = afterDir.IndexOfAny(['\\', '/']) >= 0;
@@ -254,11 +254,11 @@ public static class BmsSyncService
                 string oldClean = Path.TrimEndingDirectorySeparator(oldRel).Replace('\\', '/');
                 string newLeaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(newFull));
                 if (!string.Equals(Path.GetFileName(oldClean), newLeaf, StringComparison.Ordinal))
-                    dirLeafMap[oldClean] = newLeaf;
+                    dirLeafMap[NameText.Compose(oldClean)] = newLeaf;
                 continue;
             }
 
-            string oldName = Path.GetFileName(oldFull);
+            string oldName = NameText.Compose(Path.GetFileName(oldFull));
             string newName = Path.GetFileName(newFull);
             if (!string.Equals(oldName, newName, StringComparison.Ordinal) && !ambiguousNames.Contains(oldName))
             {
@@ -283,6 +283,7 @@ public static class BmsSyncService
                 || string.Equals(oldRel, fileNewRel, StringComparison.Ordinal))
                 continue;
 
+            oldRel = NameText.Compose(oldRel);
             relativeMap[oldRel.Replace('/', '\\')] = fileNewRel.Replace('/', '\\');
             relativeMap[oldRel.Replace('\\', '/')] = fileNewRel.Replace('\\', '/');
         }
@@ -317,7 +318,7 @@ public static class BmsSyncService
             if (seg.Length > 0 && seg != ".")
             {
                 cumulative = cumulative.Length == 0 ? seg : $"{cumulative}/{seg}";
-                if (dirLeafMap.TryGetValue(cumulative, out var newLeaf))
+                if (dirLeafMap.TryGetValue(NameText.Compose(cumulative), out var newLeaf))
                 {
                     sb.Append(newLeaf);
                     dirChanged = true;

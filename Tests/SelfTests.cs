@@ -34,6 +34,7 @@ public static class SelfTests
         WithTempDir(TestBmsPrefixDirectoryIsNotParent);
         WithTempDir(TestBmsSameFileNameInDifferentSceneFolders);
         WithTempDir(TestBmsFolderRenameUpdatesRelativePaths);
+        WithTempDir(TestDecomposedNames);
 
         Console.WriteLine("\n=== MainViewModel (GUI 흐름) ===");
         WithTempDir(TestGuiApplySyncsBmsAndUndoRestores);
@@ -176,6 +177,39 @@ public static class SelfTests
         AssertTrue(text.Contains("#wav003 other/000201_하트 지상_tempo1.48.wav"), "Filename match keeps original '/' separator");
         AssertTrue(text.Contains("#WAV002 bgm.wav"), "Unrelated line untouched");
         AssertTrue(File.Exists(bms + ".bak"), "Backup created when lines changed");
+    }
+
+    // 맥에서 만든 파일 이름은 한글이 자모로 풀려 있다(NFD). 눈에 같은 이름이면 검색과 #WAV 동기화도 되어야 한다.
+    private static void TestDecomposedNames(string dir)
+    {
+        static string Nfd(string s) => s.Normalize(NormalizationForm.FormD);
+
+        AssertEqual(RenameEngine.Transform(Nfd("꺾어 드럼.wav"), false, new("꺾어", "정박"), out _), "정박 드럼.wav", "Decomposed file name matches composed search");
+        AssertEqual(RenameEngine.Transform("꺾어 드럼.wav", false, new(Nfd("꺾어"), "정박"), out _), "정박 드럼.wav", "Composed file name matches decomposed search");
+        AssertEqual(RenameEngine.Transform(Nfd("ガ1.wav"), false, new(@"^ガ(\d)", "ga$1", UseRegex: true), out _), "ga1.wav", "Regex sees composed name");
+        AssertEqual(RenameEngine.Transform(Nfd("꺾어 드럼.wav"), false, new("kick", "snare"), out _), Nfd("꺾어 드럼.wav"), "Unmatched decomposed name stays as on disk");
+        AssertEqual(RenameEngine.Transform("a\uD800b.wav", false, new("b", "c"), out _), "a\uD800c.wav", "Broken surrogate name does not throw");
+
+        string sub = Path.Combine(dir, "씬");
+        Directory.CreateDirectory(sub);
+        File.WriteAllText(Path.Combine(dir, Nfd("꺾어.wav")), "");
+        File.WriteAllText(Path.Combine(sub, Nfd("드럼.wav")), "");
+        string bms = Path.Combine(dir, "mac.bms");
+        File.WriteAllText(bms, "#WAV01 꺾어.wav\n#WAV02 씬\\드럼.wav\n#WAV03 없음.wav\n", new UTF8Encoding(false));
+
+        var scan = JsonNode.Parse(McpTools.Create().Single(tool => tool.Name == "scan_wav_assets")
+            .ExecuteAsync(new JsonObject { ["directory"] = dir }, default).GetAwaiter().GetResult().text)!;
+        AssertEqual(scan["missing_wav_files_count"]!.ToString(), "3", "Scan reports names the game cannot open");
+        AssertEqual(scan["unicode_form_mismatch_count"]!.ToString(), "1", "Scan points out names that differ only in Unicode form");
+
+        int synced = BmsSyncService.SyncBmsFile(bms, new[]
+        {
+            new RenamedPath(Path.Combine(dir, Nfd("꺾어.wav")), Path.Combine(dir, "정박.wav")),
+            new RenamedPath(Path.Combine(sub, Nfd("드럼.wav")), Path.Combine(sub, "북.wav"))
+        }, out var err);
+        AssertEqual(err ?? "", "", "Decomposed BMS sync has no error");
+        AssertEqual(synced.ToString(), "2", "Decomposed names update composed #WAV lines");
+        AssertEqual(File.ReadAllText(bms), "#WAV01 정박.wav\n#WAV02 씬\\북.wav\n#WAV03 없음.wav\n", "BMS lines point to the new names");
     }
 
     private static void TestBmsPreservesBomAndLineEndings(string dir)
@@ -362,6 +396,12 @@ public static class SelfTests
         vm.SearchText = "kick";
         vm.ReplaceText = "zzz";
         AssertEqual(vm.DisplayItems.Count.ToString(), "1", "Filter re-applies when replace rule changes new names");
+
+        File.WriteAllBytes(Path.Combine(root, "드럼.wav".Normalize(NormalizationForm.FormD)), [3]);
+        var macVm = new MainViewModel();
+        macVm.AddPaths([root]);
+        macVm.FilterText = "드럼";
+        AssertEqual(macVm.DisplayItems.Count.ToString(), "1", "Filter finds decomposed file name");
     }
 
     private static void TestSelectAllAfterPartialDeselect(string root)

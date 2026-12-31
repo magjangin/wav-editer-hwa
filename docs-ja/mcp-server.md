@@ -21,6 +21,7 @@
 - **非同期読み取り + 直列ツール実行:** MCP リクエストは `Task.Run` で読み取りループから分離し、長い `apply_rename` 実行中でも `notifications/cancelled` を読めるようにしつつ、ツールハンドラ（同期ディスク I/O）の実行は `_toolLock` で直列化して同一フォルダの同時変更を防ぐ。
 - **例外隔離:** 未処理の例外は未観測 Task としてサーバーを落とさないようログのみ記録。
 - **衝突ルール（GUI と同一）:** 同じ宛先に集まる変更だけでなく、宛先の場所に名前の変わらない既存ファイル（`stationarySet`）があっても衝突として報告。移動予定元（`movingSources`）が退く場所（連鎖・入れ替え・大文字小文字変更）は衝突ではない。
+- **文字の形が違う名前（v1.1.14）:** macOS で作った名前は濁点やハングルが分解されており（NFD）、見た目が同じでもゲームは開けない。`search_text` は両方の形を同じ文字として扱い、`scan_wav_assets` は `missing_*` に入れたまま `unicode_form_mismatch_count`・`unicode_form_mismatch_samples` でも知らせる。
 - **フォルダ探索:** GUI と同じく `FileScanner.Options`（`IgnoreInaccessible=true`、`AttributesToSkip=0`）を使用し、アクセス不可サブフォルダ 1 つでツール全体が失敗しないよう防御。
 - **入出力の寛容性:**
   - `method`、`initialize` の `protocolVersion`、`tools/call` の `name` が文字列でなくても、`GetValue<string>()` 例外（-32603）の代わりに `TryGetValue` で安全処理（それぞれデフォルトバージョン交渉 / `-32602` 応答）。
