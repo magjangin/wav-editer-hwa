@@ -182,6 +182,14 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>입력 직후에 실행하면 미리보기가 아직 앞 글자 기준이다. 이름을 바꾸기 전에 지금 입력으로 맞춘다.</summary>
+    private void FlushPendingPreview()
+    {
+        if (_previewDebounceCts is null) return;
+        CancelAndDispose(ref _previewDebounceCts);
+        RefreshPreview();
+    }
+
     private async void DebounceFilter()
     {
         CancelAndDispose(ref _filterDebounceCts);

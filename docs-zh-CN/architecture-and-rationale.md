@@ -18,7 +18,7 @@
 | `ViewModels/RenameItemViewModel.cs` | 单个文件状态、状态显示色、`HasError`、`NewNameTooltip`、`TargetPath`、`MarkMovedTo`。 |
 | `Views/MainWindow.axaml` | 深色 Fluent 主题双栏布局（网格隔离防止长韩文文件名重叠）、拖放、冲突/错误徽章与状态提示。 |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 服务器与 4 个工具（详见 [mcp-server.md](mcp-server.md)）。 |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 在发布版中也可直接运行的自测试（164 项）与性能基准测试。 |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | 在发布版中也可直接运行的自测试（170 项）与性能基准测试。 |
 
 ## 2. 重命名引擎·扫描·冲突规则
 - **2-Phase 暂存移动（`FileRenamer.Move` / `MoveBatch`）：** 安全处理 Windows NTFS 不区分大小写的冲突（`file.wav` → `FILE.wav`）、链式重命名（`a → b, b → c`）以及互换（`a ↔ b`），若第 2 阶段失败则还原为原名。
@@ -45,6 +45,7 @@
 - **预览时刷新过滤：** 若过滤器处于开启状态，`RefreshPreview` 会同时重新调用 `FilterList`（因为过滤也会检查 `NewName`，避免规则改变后显示列表陈旧）。
 - **O(1) 计数与批量选择：** `UpdateCounts()` 单次循环计算 `OriginalCount`/`RenamedCount`/`WavFileCount` 并仅在变化时通知。批量勾选变更通过 `RunBatch` 包裹，在末尾仅重算 1 次。取消部分勾选时通过 `_suppressAllSelectedChanged` 标志双向同步 `IsAllSelected`。
 - **包含选项实时生效：** 切换 `IncludeFiles`/`IncludeFolders`/`IncludeSubfolders`/`OnlyWavFiles` 时基于 `_sourceDirectories` 实时重扫列表并更新选择。
+- **延迟预览与执行（v1.1.15）：** 输入在 100ms 后才反映到预览，因此 `ApplyRenameAsync` 会先调用 `FlushPendingPreview` 与当前输入对齐（以前输入后立即执行会按之前的文字改名）。关闭包含选项时不再等待重新扫描，而是立即取消选择；若扫描期间执行了改名（`_diskWorkVersion`），则丢弃结果并重新扫描。
 - **取消订阅与线程隔离：** `ClearAll()`/`RemoveNonWavFiles()` 在 `ObservableCollection.Clear()`（`Reset` 会使 `OldItems == null`）之前显式解除 `PropertyChanged` 订阅后再单次重建（O(N)）。应用/Undo 的磁盘 I/O 在 `Task.Run` 中执行 `MoveBatch`，再回到 UI 线程刷新状态。
 - **XAML 绑定：** `MainWindow.axaml` 中 `ComboBox.SelectedIndex` 不直接绑定 `RenameScope` 枚举，而是使用 `SelectedScopeIndex`（int 包装器）。
 - **性能基准记录（2026-11-14，2,000 WAV）：** 添加列表 27ms·通知 3 次 / 正则按键 6 次 38ms / 全选切换 2 次 4ms·通知 4 次（重构前：433ms·通知 200 万次 / 66ms / 520ms）。按路径调用 `Directory.Exists` 在 2,000 项时也仅耗时 27~31ms，可忽略不计，故不作缓存。

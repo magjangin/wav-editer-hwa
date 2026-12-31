@@ -18,7 +18,7 @@
 | `ViewModels/RenameItemViewModel.cs` | Per-file state, status color, `HasError`, `NewNameTooltip`, `TargetPath`, `MarkMovedTo`. |
 | `Views/MainWindow.axaml` | Dark Fluent 2-column split layout (isolated grid preventing overlap on long Korean filenames), drag & drop, conflict/error badges, and status tooltips. |
 | `Mcp/McpServer.cs`, `McpTools.cs` | stdio JSON-RPC 2.0 server and 4 tools (details: [mcp-server.md](mcp-server.md)). |
-| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | Self-contained test suite runnable even on published builds (164 tests) and performance benchmarks. |
+| `Tests/SelfTests.cs`, `Tests/Benchmark.cs` | Self-contained test suite runnable even on published builds (170 tests) and performance benchmarks. |
 
 ## 2. Rename Engine, Traversal & Conflict Rules
 - **2-Phase Staged Move (`FileRenamer.Move` / `MoveBatch`):** Safely handles Windows NTFS case-insensitive collisions (`file.wav` → `FILE.wav`), chains (`a → b, b → c`), and swaps (`a ↔ b`), reverting to original names if phase 2 fails.
@@ -45,6 +45,7 @@
 - **Refreshing Filter on Preview:** `RefreshPreview` also re-invokes `FilterList` when a filter is active (since the filter checks `NewName` too, avoiding stale display lists when rename rules change).
 - **O(1) Counts & Batch Selection:** Single loop in `UpdateCounts()` computes `OriginalCount`/`RenamedCount`/`WavFileCount` and notifies only on changes. Bulk selection toggles wrap in `RunBatch` to recalculate once at the end. On partial deselection, `_suppressAllSelectedChanged` keeps `IsAllSelected` synced bidirectionally.
 - **Live Inclusion Options:** Toggling `IncludeFiles`/`IncludeFolders`/`IncludeSubfolders`/`OnlyWavFiles` rescans and updates selection live from `_sourceDirectories`.
+- **Deferred Preview vs. Apply (v1.1.15):** Typing reaches the preview 100ms later, so `ApplyRenameAsync` first calls `FlushPendingPreview` (previously, applying right after typing used the names from the earlier text). Turning an inclusion option off unselects items immediately instead of waiting for the rescan, and a rescan that overlaps a rename (`_diskWorkVersion`) is discarded and repeated.
 - **Unsubscribe & Thread Isolation:** `ClearAll()`/`RemoveNonWavFiles()` explicitly unsubscribe `PropertyChanged` before `ObservableCollection.Clear()` (`Reset` gives `OldItems == null`) and rebuild in one pass (O(N)). Disk I/O for Apply/Undo runs `MoveBatch` inside `Task.Run`, then returns to the UI thread to update state.
 - **XAML Binding:** `ComboBox.SelectedIndex` in `MainWindow.axaml` uses `SelectedScopeIndex` (int wrapper) instead of binding directly to the `RenameScope` enum.
 - **Performance Benchmark (2026-11-14, 2,000 WAVs):** Add list 27ms / 3 notifications; 6 regex keystrokes 38ms; 2 select-all toggles 4ms / 4 notifications (before refactoring: 433ms / 2M notifications; 66ms; 520ms). Per-path `Directory.Exists` takes 27–31ms even for 2,000 items and is negligible, so it is not cached.

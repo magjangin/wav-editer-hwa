@@ -44,6 +44,8 @@ public static class SelfTests
         WithTempDir(TestSelectAllAfterPartialDeselect);
         WithTempDir(TestInclusionTogglesLiveSync);
         WithTempDir(TestRemoveNonWavAndClearAll);
+        WithTempDir(TestApplyRightAfterTypingUsesLatestText);
+        WithTempDir(TestExcludedItemsAreUnselectedBeforeRescan);
 
         Console.WriteLine("\n=== McpServer & McpTools (E2E) ===");
         WithTempDir(TestMcpEndToEnd);
@@ -446,6 +448,88 @@ public static class SelfTests
         vm.IncludeSubfolders = false;
         AssertTrue(!vm.AllItems.Single(x => x.OriginalName == "deep.wav").IsSelected, "Disabling IncludeSubfolders unselects nested files");
         AssertTrue(vm.AllItems.Single(x => x.OriginalName == "top.wav").IsSelected, "Top-level WAV stays selected");
+    }
+
+    // 창에서처럼 이어지는 작업이 한 스레드의 대기열로 돌아오게 한다. 비동기 경로는 이 문맥이 있을 때만 쓰인다.
+    private sealed class QueueContext : System.Threading.SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<Action> _queue = [];
+
+        public override void Post(System.Threading.SendOrPostCallback d, object? state) => _queue.Add(() => d(state));
+
+        public void RunUntil(Func<bool> done, string what)
+        {
+            var limit = System.Diagnostics.Stopwatch.StartNew();
+            while (!done())
+            {
+                if (limit.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException(what);
+                if (_queue.TryTake(out var action, 20)) action();
+            }
+        }
+
+        public static void Use(Action<QueueContext> body)
+        {
+            var previous = System.Threading.SynchronizationContext.Current;
+            var context = new QueueContext();
+            SetSynchronizationContext(context);
+            try { body(context); }
+            finally { SetSynchronizationContext(previous); }
+        }
+    }
+
+    private static void TestApplyRightAfterTypingUsesLatestText(string root)
+    {
+        for (int i = 0; i < 120; i++) File.WriteAllBytes(Path.Combine(root, $"kick_{i:000}.wav"), [1]);
+
+        QueueContext.Use(ui =>
+        {
+            var vm = new MainViewModel();
+            var add = vm.AddPathsAsync([root]);
+            ui.RunUntil(() => add.IsCompleted, "add");
+            vm.SearchText = "kick";
+            vm.ReplaceText = "snare";
+            ui.RunUntil(() => vm.RenamedCount == 120, "preview");
+
+            vm.ReplaceText = "snare2";
+            var apply = vm.ApplyRenameAsync();
+            ui.RunUntil(() => apply.IsCompleted, "apply");
+        });
+
+        AssertEqual(Directory.GetFiles(root, "snare2_*.wav").Length.ToString(), "120", "Apply right after typing uses the latest text");
+    }
+
+    private static void TestExcludedItemsAreUnselectedBeforeRescan(string root)
+    {
+        string sub = Path.Combine(root, "kick_sub");
+        Directory.CreateDirectory(sub);
+        File.WriteAllBytes(Path.Combine(root, "kick_a.wav"), [1]);
+        File.WriteAllBytes(Path.Combine(sub, "kick_b.wav"), [2]);
+
+        QueueContext.Use(ui =>
+        {
+            var vm = new MainViewModel { IncludeFolders = true };
+            var add = vm.AddPathsAsync([root]);
+            ui.RunUntil(() => add.IsCompleted, "add");
+            vm.SearchText = "kick";
+            vm.ReplaceText = "snare";
+            AssertTrue(vm.AllItems.Any(x => x.IsDirectory && x.IsSelected), "Folders start selected");
+
+            vm.IncludeFolders = false;
+            AssertTrue(!vm.AllItems.Any(x => x.IsDirectory && x.IsSelected), "Folders are unselected without waiting for the rescan");
+            var apply = vm.ApplyRenameAsync();
+            ui.RunUntil(() => apply.IsCompleted && !vm.IsBusy, "apply");
+
+            // 다시 찾기가 이름을 바꾸기 전 경로를 목록에 넣지 않는다.
+            vm.OnlyWavFiles = false;
+            File.WriteAllBytes(Path.Combine(root, "late.png"), [3]);
+            vm.IncludeSubfolders = false;
+            vm.IncludeSubfolders = true;
+            ui.RunUntil(() => vm.AllItems.Any(x => x.OriginalName == "late.png"), "rescan");
+            AssertTrue(vm.AllItems.All(x => File.Exists(x.FullPath) || Directory.Exists(x.FullPath)), "Rescan adds no stale paths");
+        });
+
+        AssertTrue(Directory.Exists(sub), "Excluded folder keeps its name");
+        AssertTrue(File.Exists(Path.Combine(sub, "snare_b.wav")), "Included file is renamed");
     }
 
     private static void TestRemoveNonWavAndClearAll(string root)
