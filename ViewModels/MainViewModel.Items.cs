@@ -252,57 +252,57 @@ public partial class MainViewModel
         ApplyInclusionSelectionAndRefresh();
     }
 
+    private readonly record struct InclusionOptions(bool Files, bool Folders, bool Subfolders, bool OnlyWav);
+
+    /// <summary>원본 폴더를 훑어 아직 목록에 없는 항목을 찾는다. 한 폴더를 못 읽어도 나머지는 계속 읽는다.</summary>
+    private static (List<(string Path, bool IsDir)> Items, string? Error) ScanSources(
+        string[] sourceDirs, HashSet<string> existingPaths, InclusionOptions options)
+    {
+        var items = new List<(string Path, bool IsDir)>();
+        var seen = new HashSet<string>(existingPaths, StringComparer.OrdinalIgnoreCase);
+        string? error = null;
+
+        foreach (var dir in sourceDirs)
+        {
+            if (!Directory.Exists(dir)) continue;
+            if (options.Folders && seen.Add(dir)) items.Add((dir, true));
+            try
+            {
+                if (options.Files)
+                {
+                    foreach (var file in Directory.EnumerateFiles(dir, options.OnlyWav ? "*.wav" : "*", FileScanner.Options(options.Subfolders)))
+                    {
+                        // "*.wav"는 .wave 같은 더 긴 확장자에도 맞을 수 있어 확장자를 다시 본다.
+                        bool wanted = !options.OnlyWav || Path.GetExtension(file).Equals(".wav", StringComparison.OrdinalIgnoreCase);
+                        if (wanted && seen.Add(file)) items.Add((file, false));
+                    }
+                }
+                if (options.Folders && options.Subfolders)
+                {
+                    foreach (var subDir in Directory.EnumerateDirectories(dir, "*", FileScanner.Options(true)))
+                    {
+                        if (seen.Add(subDir)) items.Add((subDir, true));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                error = $"폴더 탐색 중 오류: {ex.Message}";
+            }
+        }
+
+        return (items, error);
+    }
+
     private async Task SyncItemsWithInclusionOptionsAsync()
     {
         var version = ++_inclusionSyncVersion;
         var diskWorkVersion = _diskWorkVersion;
         var sourceDirs = _sourceDirectories.ToArray();
         var existingPaths = new HashSet<string>(AllItems.Select(x => x.FullPath), StringComparer.OrdinalIgnoreCase);
-        bool includeFiles = IncludeFiles;
-        bool includeFolders = IncludeFolders;
-        bool includeSubfolders = IncludeSubfolders;
-        bool onlyWavFiles = OnlyWavFiles;
+        var options = new InclusionOptions(IncludeFiles, IncludeFolders, IncludeSubfolders, OnlyWavFiles);
 
-        var (addedItems, error) = await Task.Run(() =>
-        {
-            var items = new List<(string Path, bool IsDir)>();
-            var seen = new HashSet<string>(existingPaths, StringComparer.OrdinalIgnoreCase);
-            string? err = null;
-
-            foreach (var dir in sourceDirs)
-            {
-                if (!Directory.Exists(dir)) continue;
-                if (includeFolders && seen.Add(dir))
-                    items.Add((dir, true));
-                try
-                {
-                    var scanOptions = FileScanner.Options(includeSubfolders);
-                    if (includeFiles)
-                    {
-                        var pattern = onlyWavFiles ? "*.wav" : "*";
-                        foreach (var subFile in Directory.EnumerateFiles(dir, pattern, scanOptions))
-                        {
-                            if ((!onlyWavFiles || Path.GetExtension(subFile).Equals(".wav", StringComparison.OrdinalIgnoreCase)) && seen.Add(subFile))
-                                items.Add((subFile, false));
-                        }
-                    }
-                    if (includeFolders && includeSubfolders)
-                    {
-                        foreach (var subDir in Directory.EnumerateDirectories(dir, "*", FileScanner.Options(true)))
-                        {
-                            if (seen.Add(subDir))
-                                items.Add((subDir, true));
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    err = $"폴더 탐색 중 오류: {ex.Message}";
-                }
-            }
-
-            return (items, err);
-        });
+        var (addedItems, error) = await Task.Run(() => ScanSources(sourceDirs, existingPaths, options));
 
         if (_isClosed || version != _inclusionSyncVersion) return;
 
