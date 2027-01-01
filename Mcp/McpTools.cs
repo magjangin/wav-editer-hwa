@@ -271,21 +271,73 @@ public static class McpTools
             return Fail($"변환 오류: {engine.Error}");
 
         var files = FindTargetFiles(dir, onlyWav, ct);
-        var plans = new List<PlannedRename>();
+        if (!TryPlanRenames(engine, files, dir, ct, out var plans, out var planError))
+            return Fail($"변환 오류: {planError}");
+        var conflicts = FindConflicts(plans);
+
+        string? bmsPath = GetString(args, "bms_path");
+        bool chosenBms = !string.IsNullOrWhiteSpace(bmsPath);
+        if (chosenBms)
+        {
+            if (RelativePathProblem("bms_path", bmsPath!) is { } bmsProblem)
+                return Fail(bmsProblem);
+            if (!File.Exists(bmsPath))
+                return Fail($"지정한 BMS 파일을 찾을 수 없습니다: {bmsPath}");
+        }
+        else
+        {
+            bmsPath = BmsSyncService.DetectBmsFile([dir]);
+        }
+
+        // 경로를 직접 고르지 않았으면 같은 폴더의 난이도별 채보를 모두 맞춘다.
+        List<string> bmsFiles = bmsPath == null ? [] : chosenBms ? [bmsPath] : BmsSyncService.FilesBeside(bmsPath);
+
+        var result = new JsonObject
+        {
+            ["directory"] = dir,
+            ["total_scanned_files"] = files.Length,
+            ["modified_count"] = plans.Count,
+            ["detected_bms_path"] = bmsPath ?? "None",
+            ["applied_to_disk"] = applyToDisk
+        };
+        if (bmsFiles.Count > 1)
+            result["detected_bms_files"] = ToJsonArray(bmsFiles.Select(f => Path.GetFileName(f)));
+        DescribePlans(result, plans, conflicts, dir);
+
+        if (applyToDisk)
+        {
+            var succeeded = ApplyPlans(result, plans, conflicts);
+            // 디스크에서 실제로 성공한 변경만 반영 (실패 항목이 BMS에 들어가 경로가 깨지는 것 방지)
+            if (syncBms && bmsFiles.Count > 0 && succeeded.Count > 0)
+                SyncCharts(result, bmsFiles, succeeded);
+        }
+        return Ok(result);
+    }
+
+    private static bool TryPlanRenames(RenameEngine engine, string[] files, string dir, CancellationToken ct, out List<PlannedRename> plans, out string? error)
+    {
+        plans = [];
+        error = null;
         foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
             string oldName = Path.GetFileName(file);
-            string newName = engine.Transform(oldName, isDirectory: false, out var err);
-            if (err != null)
-                return Fail($"변환 오류: {err}");
+            string newName = engine.Transform(oldName, isDirectory: false, out error);
+            if (error != null)
+                return false;
             if (!string.Equals(oldName, newName, StringComparison.Ordinal))
                 plans.Add(new PlannedRename(file, Path.Combine(Path.GetDirectoryName(file) ?? dir, newName)));
         }
+        return true;
+    }
 
-        // GUI와 동일하게, 같은 대상 경로로 모이는 변경은 충돌로 보고 적용하지 않는다.
-        // 또한 이동 대상 자리에 "이름이 바뀌지 않는" 기존 파일이 있으면 덮어쓰기가 되므로 역시 충돌이다
-        // (GUI의 stationarySet 검사와 같은 규칙. 미리보기에서도 미리 알 수 있게 한다).
+    /// <summary>
+    /// GUI와 동일하게, 같은 대상 경로로 모이는 변경은 충돌로 보고 적용하지 않는다.
+    /// 또한 이동 대상 자리에 "이름이 바뀌지 않는" 기존 파일이 있으면 덮어쓰기가 되므로 역시 충돌이다
+    /// (GUI의 stationarySet 검사와 같은 규칙. 미리보기에서도 미리 알 수 있게 한다).
+    /// </summary>
+    private static HashSet<PlannedRename> FindConflicts(List<PlannedRename> plans)
+    {
         var movingSources = new HashSet<string>(plans.Select(p => p.OldPath), StringComparer.OrdinalIgnoreCase);
         var conflicts = plans
             .GroupBy(p => p.NewPath, StringComparer.OrdinalIgnoreCase)
@@ -297,36 +349,11 @@ public static class McpTools
             if (!movingSources.Contains(plan.NewPath) && (File.Exists(plan.NewPath) || Directory.Exists(plan.NewPath)))
                 conflicts.Add(plan);
         }
+        return conflicts;
+    }
 
-        string? bmsPath = GetString(args, "bms_path");
-        bool chosenBms = false;
-        if (!string.IsNullOrWhiteSpace(bmsPath))
-        {
-            chosenBms = true;
-            if (RelativePathProblem("bms_path", bmsPath) is { } bmsProblem)
-                return Fail(bmsProblem);
-            if (!File.Exists(bmsPath))
-                return Fail($"지정한 BMS 파일을 찾을 수 없습니다: {bmsPath}");
-        }
-        else
-        {
-            bmsPath = BmsSyncService.DetectBmsFile([dir]);
-        }
-
-        var result = new JsonObject
-        {
-            ["directory"] = dir,
-            ["total_scanned_files"] = files.Length,
-            ["modified_count"] = plans.Count,
-            ["detected_bms_path"] = bmsPath ?? "None",
-            ["applied_to_disk"] = applyToDisk
-        };
-
-        // 경로를 직접 고르지 않았으면 같은 폴더의 난이도별 채보를 모두 맞춘다.
-        List<string> bmsFiles = bmsPath == null ? [] : chosenBms ? [bmsPath] : BmsSyncService.FilesBeside(bmsPath);
-        if (bmsFiles.Count > 1)
-            result["detected_bms_files"] = ToJsonArray(bmsFiles.Select(f => Path.GetFileName(f)));
-
+    private static void DescribePlans(JsonObject result, List<PlannedRename> plans, HashSet<PlannedRename> conflicts, string dir)
+    {
         if (plans.Count > 0)
         {
             result["preview_changes"] = new JsonArray(plans.Take(PreviewLimit).Select(p => (JsonNode)new JsonObject
@@ -344,24 +371,23 @@ public static class McpTools
             result["conflict_count"] = conflicts.Count;
             result["conflict_samples"] = ToJsonArray(conflicts.Take(ErrorSampleLimit).Select(p => $"{p.OldName} -> {p.NewName}"));
         }
+    }
 
-        if (!applyToDisk)
-            return Ok(result);
-
-        // 실제 디스크에 적용 (연쇄/교환 리네임도 지원하도록 2단계 일괄 이동 사용)
+    /// <summary>실제 디스크에 적용한다(연쇄/교환 리네임도 지원하도록 2단계 일괄 이동). 성공한 변경만 돌려준다.</summary>
+    private static List<RenamedPath> ApplyPlans(JsonObject result, List<PlannedRename> plans, HashSet<PlannedRename> conflicts)
+    {
         var succeeded = new List<RenamedPath>();
         var errors = new List<string>();
-        var batchInput = new List<RenamedPath>(plans.Count);
-
+        var batch = new List<RenamedPath>(plans.Count);
         foreach (var plan in plans)
         {
             if (conflicts.Contains(plan))
                 errors.Add($"{plan.OldName}: 다른 파일과 대상 이름이 겹쳐 건너뜀");
             else
-                batchInput.Add(new RenamedPath(plan.OldPath, plan.NewPath, IsDirectory: false));
+                batch.Add(new RenamedPath(plan.OldPath, plan.NewPath, IsDirectory: false));
         }
 
-        foreach (var res in FileRenamer.MoveBatch(batchInput))
+        foreach (var res in FileRenamer.MoveBatch(batch))
         {
             if (res.Error == null)
                 succeeded.Add(res.Plan);
@@ -373,19 +399,17 @@ public static class McpTools
         result["fail_count"] = errors.Count;
         if (errors.Count > 0)
             result["errors"] = ToJsonArray(errors.Take(ErrorSampleLimit));
+        return succeeded;
+    }
 
-        // BMS 동기화: 디스크에서 실제로 성공한 변경만 반영 (실패 항목이 BMS에 들어가 경로가 깨지는 것 방지)
-        if (syncBms && bmsFiles.Count > 0 && succeeded.Count > 0)
-        {
-            var (lines, changed) = BmsSyncService.SyncBmsFiles(bmsFiles, succeeded, out var bmsErr);
-            result["bms_synced_lines"] = lines;
-            if (bmsFiles.Count > 1)
-                result["bms_synced_files"] = ToJsonArray(changed.Select(c => $"{Path.GetFileName(c.Path)}: {c.Lines}행"));
-            if (bmsErr != null)
-                result["bms_error"] = bmsErr;
-        }
-
-        return Ok(result);
+    private static void SyncCharts(JsonObject result, List<string> bmsFiles, List<RenamedPath> succeeded)
+    {
+        var (lines, changed) = BmsSyncService.SyncBmsFiles(bmsFiles, succeeded, out var bmsErr);
+        result["bms_synced_lines"] = lines;
+        if (bmsFiles.Count > 1)
+            result["bms_synced_files"] = ToJsonArray(changed.Select(c => $"{Path.GetFileName(c.Path)}: {c.Lines}행"));
+        if (bmsErr != null)
+            result["bms_error"] = bmsErr;
     }
 
     private static Task<(string text, bool isError)> HandleSyncBmsChartAsync(JsonObject args, CancellationToken ct)

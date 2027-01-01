@@ -10,6 +10,70 @@ namespace PowerRenameAvalonia.ViewModels;
 
 public partial class MainViewModel
 {
+    private readonly record struct ScanFilter(bool Files, bool Folders, bool Subfolders, bool OnlyWav)
+    {
+        public bool Accepts(string file)
+            => Files && (!OnlyWav || Path.GetExtension(file).Equals(".wav", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>넣은 경로에서 목록에 더할 파일·폴더를 찾는다(화면과 무관한 백그라운드 작업). 이미 있는 경로는 뺀다.</summary>
+    private static (List<(string Path, bool IsDir)> Items, List<string> Dirs, string? Bms, string? Error) ScanPaths(
+        List<string> paths, HashSet<string> existing, ScanFilter filter, bool detectBms)
+    {
+        var items = new List<(string Path, bool IsDir)>();
+        var dirs = new List<string>();
+        var seen = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
+        string? bms = detectBms ? BmsSyncService.DetectBmsFile(paths) : null;
+        string? error = null;
+
+        foreach (var path in paths)
+        {
+            if (File.Exists(path))
+            {
+                if (Path.GetExtension(path).Equals(".bms", StringComparison.OrdinalIgnoreCase))
+                    bms = path;
+                else if (filter.Accepts(path) && seen.Add(path))
+                    items.Add((path, false));
+            }
+            else if (Directory.Exists(path))
+            {
+                string dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+                dirs.Add(dir);
+                if (filter.Folders && seen.Add(dir))
+                    items.Add((dir, true));
+                try
+                {
+                    ScanFolder(dir, filter, seen, items);
+                }
+                catch (Exception ex)
+                {
+                    error = $"폴더 탐색 중 오류: {ex.Message}";
+                }
+            }
+        }
+        return (items, dirs, bms, error);
+    }
+
+    private static void ScanFolder(string dir, ScanFilter filter, HashSet<string> seen, List<(string Path, bool IsDir)> items)
+    {
+        if (filter.Files)
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, filter.OnlyWav ? "*.wav" : "*", FileScanner.Options(filter.Subfolders)))
+            {
+                if (filter.Accepts(file) && seen.Add(file))
+                    items.Add((file, false));
+            }
+        }
+        if (filter.Folders && filter.Subfolders)
+        {
+            foreach (var sub in Directory.EnumerateDirectories(dir, "*", FileScanner.Options(true)))
+            {
+                if (seen.Add(sub))
+                    items.Add((sub, true));
+            }
+        }
+    }
+
     public async Task AddPathsAsync(IEnumerable<string> paths)
     {
         if (IsBusy || _isClosed) return;
@@ -27,60 +91,7 @@ public partial class MainViewModel
         try
         {
             var (addedItems, addedDirs, detectedBms, error) = await Task.Run(() =>
-            {
-                var items = new List<(string Path, bool IsDir)>();
-                var dirs = new List<string>();
-                var seen = new HashSet<string>(existingPaths, StringComparer.OrdinalIgnoreCase);
-                string? bms = detectBms ? BmsSyncService.DetectBmsFile(pathList) : null;
-                string? err = null;
-
-                foreach (var path in pathList)
-                {
-                    if (File.Exists(path))
-                    {
-                        if (Path.GetExtension(path).Equals(".bms", StringComparison.OrdinalIgnoreCase))
-                        {
-                            bms = path;
-                            continue;
-                        }
-                        if (includeFiles && (!onlyWavFiles || Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)) && seen.Add(path))
-                            items.Add((path, false));
-                    }
-                    else if (Directory.Exists(path))
-                    {
-                        string cleanDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-                        dirs.Add(cleanDir);
-                        if (includeFolders && seen.Add(cleanDir))
-                            items.Add((cleanDir, true));
-                        try
-                        {
-                            var scanOptions = FileScanner.Options(includeSubfolders);
-                            if (includeFiles)
-                            {
-                                var pattern = onlyWavFiles ? "*.wav" : "*";
-                                foreach (var subFile in Directory.EnumerateFiles(cleanDir, pattern, scanOptions))
-                                {
-                                    if ((!onlyWavFiles || Path.GetExtension(subFile).Equals(".wav", StringComparison.OrdinalIgnoreCase)) && seen.Add(subFile))
-                                        items.Add((subFile, false));
-                                }
-                            }
-                            if (includeFolders && includeSubfolders)
-                            {
-                                foreach (var subDir in Directory.EnumerateDirectories(cleanDir, "*", FileScanner.Options(true)))
-                                {
-                                    if (seen.Add(subDir))
-                                        items.Add((subDir, true));
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            err = $"폴더 탐색 중 오류: {ex.Message}";
-                        }
-                    }
-                }
-                return (items, dirs, bms, err);
-            });
+                ScanPaths(pathList, existingPaths, new ScanFilter(includeFiles, includeFolders, includeSubfolders, onlyWavFiles), detectBms));
 
             if (_isClosed) return;
             if (!string.IsNullOrEmpty(detectedBms))
